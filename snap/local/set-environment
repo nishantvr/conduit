@@ -16,6 +16,12 @@ then
     export ROCKET_PORT="$(snapctl get listen.port)"
 fi
 
+federation_enabled="$(snapctl get federation)"
+if [ -n "${federation_enabled}" ]
+then
+    export ROCKET_FEDERATION_ENABLED=${federation_enabled}
+fi
+
 export ROCKET_ENV="production"
 export ROCKET_DATABASE_PATH=${SNAP_DATA}
 

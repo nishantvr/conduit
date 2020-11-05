@@ -16,4 +16,10 @@ then
 with 'snap restart conduit'"
 fi
 
+federation_enabled=$(snapctl get federation)
+if [ -n ${federation_enabled} -a \( "${federation_enabled}" != "true" -a "${federation_enabled}" != "false" \) ]
+then
+    echo "Invalid 'federation' setting: ${federation_enabled}. Valid values are 'true' or 'false'"
+fi
+
 exit 0
