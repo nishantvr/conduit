@@ -22,6 +22,12 @@ then
     export ROCKET_FEDERATION_ENABLED=${federation_enabled}
 fi
 
+registration_enabled="$(snapctl get registration)"
+if [ -n "${registration_enabled}" -a "${registration_enabled}" = "false" ]
+then
+    export ROCKET_REGISTRATION_DISABLED="true"
+fi
+
 export ROCKET_ENV="production"
 export ROCKET_DATABASE_PATH=${SNAP_DATA}
 

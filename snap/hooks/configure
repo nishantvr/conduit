@@ -22,4 +22,10 @@ then
     echo "Invalid 'federation' setting: ${federation_enabled}. Valid values are 'true' or 'false'"
 fi
 
+registration_enabled=$(snapctl get registration)
+if [ -n ${registration_enabled} -a \( "${registration_enabled}" != "true" -a "${registration_enabled}" != "false" \) ]
+then
+    echo "Invalid 'registration' setting: ${registration_enabled}. Valid values are 'true' or 'false'"
+fi
+
 exit 0
