@@ -1,0 +1,19 @@
+#!/bin/sh
+
+base_url="$(snapctl get base-url)"
+enabled="$(snapctl get enabled)"
+
+if [ -n ${enabled} -a \( "${enabled}" != "true" -a "${enabled}" != "false" \) ]
+then
+    echo "Invalid 'enabled' setting: ${enabled}. Valid values are 'true' or 'false'"
+    exit 1
+fi
+
+if [ -n ${base_url} -a \( -z "${enabled}" -o "${enabled}" = "false" \) ]
+then
+    echo "All required configuration available."
+    echo "Conduit can now be enabled by setting 'snap set conduit enabled=true' and restarting the service \
+with 'snap restart conduit'"
+fi
+
+exit 0
