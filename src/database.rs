@@ -38,7 +38,15 @@ use std::{
 use tokio::sync::{OwnedRwLockReadGuard, RwLock as TokioRwLock, Semaphore};
 use tracing::{debug, error, warn};
 
-use self::proxy::ProxyConfig;
+use self::proxy::{IncludeExclude, ProxyConfig};
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CertificateTrustList(IncludeExclude);
+impl CertificateTrustList {
+    pub fn contains(&self, domain: &str) -> bool {
+        self.0.includes(domain)
+    }
+}
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
@@ -64,6 +72,8 @@ pub struct Config {
     pub tracing_flame: bool,
     #[serde(default)]
     proxy: ProxyConfig,
+    #[serde(default)]
+    trust_certificates: Option<CertificateTrustList>,
     jwt_secret: Option<String>,
     #[serde(default = "Vec::new")]
     trusted_servers: Vec<Box<ServerName>>,
