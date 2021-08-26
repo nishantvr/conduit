@@ -58,14 +58,28 @@ impl Default for ProxyConfig {
 pub struct PartialProxyConfig {
     #[serde(deserialize_with = "crate::utils::deserialize_from_str")]
     url: Url,
+    #[serde(flatten)]
+    include_exclude: IncludeExclude,
+}
+impl PartialProxyConfig {
+    pub fn for_url(&self, url: &Url) -> Option<&Url> {
+        if self.include_exclude.includes(url.domain()?) {
+            Some(&self.url)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct IncludeExclude {
     #[serde(default)]
     include: Vec<WildCardedDomain>,
     #[serde(default)]
     exclude: Vec<WildCardedDomain>,
 }
-impl PartialProxyConfig {
-    pub fn for_url(&self, url: &Url) -> Option<&Url> {
-        let domain = url.domain()?;
+impl IncludeExclude {
+    pub fn includes(&self, domain: &str) -> bool {
         let mut included_because = None; // most specific reason it was included
         let mut excluded_because = None; // most specific reason it was excluded
         if self.include.is_empty() {
@@ -89,9 +103,9 @@ impl PartialProxyConfig {
             }
         }
         match (included_because, excluded_because) {
-            (Some(a), Some(b)) if a.more_specific_than(b) => Some(&self.url), // included for a more specific reason than excluded
-            (Some(_), None) => Some(&self.url),
-            _ => None,
+            (Some(a), Some(b)) if a.more_specific_than(b) => true, // included for a more specific reason than excluded
+            (Some(_), None) => true,
+            _ => false,
         }
     }
 }
@@ -99,9 +113,9 @@ impl PartialProxyConfig {
 /// A domain name, that optionally allows a * as its first subdomain.
 #[derive(Clone, Debug)]
 pub enum WildCardedDomain {
-    WildCard,
-    WildCarded(String),
-    Exact(String),
+    WildCard,           // *
+    WildCarded(String), // *.foo
+    Exact(String),      // foo.bar
 }
 impl WildCardedDomain {
     pub fn matches(&self, domain: &str) -> bool {
