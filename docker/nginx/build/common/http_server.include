@@ -1,0 +1,7 @@
+include conf.d/common/base_server.include;
+
+listen 80;
+
+if ($scheme = http) {
+    return 301 https://$host$request_uri;
+}
