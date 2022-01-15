@@ -26,6 +26,9 @@ pub mod persy;
 ))]
 pub mod watchers;
 
+#[cfg(test)]
+mod tests;
+
 pub trait KeyValueDatabaseEngine: Send + Sync {
     fn open(config: &Config) -> Result<Self>
     where
