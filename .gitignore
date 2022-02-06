@@ -59,6 +59,7 @@ $RECYCLE.BIN/
 # Conduit
 conduit.toml
 conduit.db
+public/
 
 # Etc.
 **/*.rs.bk
