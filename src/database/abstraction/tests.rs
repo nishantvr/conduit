@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tempfile::{Builder, TempDir};
 
 fn empty_config(database_path: &str) -> Config {
-    use rocket::figment::providers::{Format, Toml};
+    use figment::providers::{Format, Toml};
     Toml::from_str(&format!(
         r#"
 server_name = "test"
