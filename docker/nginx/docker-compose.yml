@@ -1,0 +1,23 @@
+version: '3.7'
+
+services:
+  nginx:
+    container_name: nginx
+    build: build
+    restart: on-failure
+    networks:
+      - reverse-proxy
+      - default
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ${TLS_CERTS_DIR:-./.test_certs}:/tls_certs/:ro
+      - auth-nginx:/auth/
+
+volumes:
+  auth-nginx:
+
+networks:
+  my-reverse-proxy:
+    name: reverse-proxy

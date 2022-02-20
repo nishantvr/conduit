@@ -1,0 +1,162 @@
+# Conduit
+version: '3'
+
+services:
+
+  matrixconduit:
+    image: matrixconduit/matrix-conduit:latest
+    container_name: matrixconduit
+    restart: unless-stopped
+    depends_on:
+      - matrix-db
+    networks:
+      - reverse-proxy
+      - default
+    expose:
+      - "6167"
+    volumes:
+      - db:/srv/conduit/.local/share/conduit
+    environment:
+      CONDUIT_SERVER_NAME: matrix.example.com  # replace with your own name
+      CONDUIT_TRUSTED_SERVERS: '["matrix.example.com", "matrix.org", "vector.im"]'
+      CONDUIT_ALLOW_REGISTRATION: 'false'
+      CONDUIT_ADDRESS: 0.0.0.0
+      CONDUIT_PORT: 6167
+      CONDUIT_CONFIG: '/srv/conduit/conduit.toml'
+      CONDUIT_LOG: info
+      CONDUIT_ALLOW_JAEGER: 'false'
+      CONDUIT_ALLOW_ENCRYPTION: 'true'
+      CONDUIT_ALLOW_FEDERATION: 'true'
+      CONDUIT_DATABASE_PATH: /srv/conduit/.local/share/conduit
+      CONDUIT_WORKERS: 10
+      CONDUIT_MAX_REQUEST_SIZE: 20_000_000  # in bytes, ~20 MB
+ 
+  # Example for a bridge with postgres
+  matrix-db:
+    container_name: matrix_db
+    image: postgres:13-alpine
+    volumes:
+      - matrix_db:/var/lib/postgresql/data
+    networks:
+      - default
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-test}
+      POSTGRES_USER: matrix
+      POSTGRES_MULTIPLE_DATABASES: mautrixtelegram
+      restart: always
+
+  ### Config-Docs: https://github.com/vector-im/element-web/blob/develop/docs/config.md
+  element:
+    container_name: element
+    image: vectorim/element-web:latest
+    restart: unless-stopped
+    depends_on:
+      - matrixconduit
+    expose:
+      - "80"
+    networks:
+      - reverse-proxy
+      - default
+    volumes:
+      - ./element/config.json:/app/config.json
+
+  # https://docs.mau.fi/bridges/python/telegram/index.html
+  mautrix-telegram:
+    container_name: mautrix-telegram
+    image: dock.mau.dev/mautrix/telegram:latest
+    restart: unless-stopped
+    depends_on:
+      - matrixconduit
+      - matrix-db
+    volumes:
+      - ${DOCKER_STORAGE}/matrix/bridges/mautrix-telegram:/data
+    networks:
+      - default
+    expose:
+      - "29317"
+    environment:
+      MAUTRIX_TELEGRAM_APPSERVICE_DATABASE: "postgres://matrix:${DB_PASSWORD:-test}@matrix-db/mautrixtelegram"
+
+  # https://docs.mau.fi/bridges/python/facebook/index.html
+  mautrix-facebook:
+    container_name: mautrix-facebook
+    image: dock.mau.dev/mautrix/facebook:latest
+    restart: unless-stopped
+    depends_on:
+      - matrixconduit
+    volumes:
+      - ${DOCKER_STORAGE}/matrix/bridges/mautrix-facebook:/data
+    networks:
+      - default
+    expose:
+      - "29319"
+
+  # https://docs.mau.fi/bridges/go/whatsapp/index.html
+  mautrix-whatsapp:
+    container_name: mautrix-whatsapp
+    image: dock.mau.dev/mautrix/whatsapp:latest
+    restart: unless-stopped
+    depends_on:
+      - matrixconduit
+    volumes:
+      - ${DOCKER_STORAGE}/matrix/bridges/mautrix-whatsapp:/data
+    networks:
+      - default
+    expose:
+      - "29318"
+
+  # You might want to use an emulator
+  whatsapp-emulator:
+    container_name: whatsapp-emulator
+    build: ./whatsapp-emulator
+    restart: unless-stopped # unless-stopped | "no"
+    devices:
+      - "/dev/kvm:/dev/kvm"
+    volumes:
+      - ${DOCKER_STORAGE}/matrix/android:/opt/android-sdk-linux/.android
+    networks:
+      - default
+    healthcheck: # E.g. see if whatsapp is open
+      test: ["CMD-SHELL", "adb shell dumpsys activity recents | grep \"Recent #0\" | grep -qi \"com.whatsapp\""]
+      interval: 300s
+      retries: 3
+      start_period: 360s
+      timeout: 5s
+
+  # https://github.com/icewind1991/mx-puppet-steam
+  icewind-steam:
+    container_name: icewind-steam
+    image: icewind1991/mx-puppet-steam:latest
+    restart: unless-stopped
+    depends_on:
+      - matrixconduit
+      - matrix-db
+    volumes:
+      - ${DOCKER_STORAGE}/matrix/bridges/icewind-steam:/data
+    networks:
+      - default
+    expose:
+      - "6000"
+
+  # https://github.com/matrix-discord/mx-puppet-discord
+  matrix-discord:
+    container_name: matrix-discord
+    image: sorunome/mx-puppet-discord:latest
+    restart: unless-stopped
+    depends_on:
+      - matrixconduit
+      - matrix-db
+    volumes:
+      - ${DOCKER_STORAGE}/matrix/bridges/matrix-discord:/data
+    networks:
+      - default
+    expose:
+      - "8434"
+
+volumes:
+  db:
+  matrix_db:
+
+networks:
+  reverse-proxy:
+    external: true

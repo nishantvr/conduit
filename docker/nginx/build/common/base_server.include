@@ -1,0 +1,25 @@
+# caching
+set $expires -1;
+if ($request_uri ~* \.(?:png|ico|svg)$) {
+  set $expires 30d;
+}
+if ($request_uri ~* \.(?:css|js)$) {
+  set $expires 1y;
+}
+if ($request_uri = /sw.js) {
+  set $expires -1;
+}
+if ($request_uri = /) {
+  set $expires 45s;
+}
+expires $expires;
+
+add_header X-Frame-Options DENY;
+add_header X-Content-Type-Options nosniff;
+add_header X-XSS-Protection "1; mode=block";
+
+add_header X-Frame-Options SAMEORIGIN;
+add_header Content-Security-Policy "frame-ancestors 'self' https://example.com";
+
+# Do not show linux version
+server_tokens off;
