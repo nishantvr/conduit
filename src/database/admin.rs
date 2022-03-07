@@ -61,20 +61,10 @@ impl Admin {
             let conduit_user = UserId::parse(format!("@conduit:{}", guard.globals.server_name()))
                 .expect("@conduit:server_name is valid");
 
-            let conduit_room = guard
-                .rooms
-                .id_from_alias(
-                    format!("#admins:{}", guard.globals.server_name())
-                        .as_str()
-                        .try_into()
-                        .expect("#admins:server_name is a valid room alias"),
-                )
-                .expect("Database data for admin room alias must be valid")
-                .expect("Admin room must exist");
-
             drop(guard);
 
             let send_message = |message: RoomMessageEventContent,
+                                conduit_room: &RoomId,
                                 guard: RwLockReadGuard<'_, Database>,
                                 mutex_lock: &MutexGuard<'_, ()>| {
                 guard
@@ -89,7 +79,7 @@ impl Admin {
                             redacts: None,
                         },
                         &conduit_user,
-                        &conduit_room,
+                        conduit_room,
                         &guard,
                         mutex_lock,
                     )
@@ -100,6 +90,17 @@ impl Admin {
                 tokio::select! {
                     Some(event) = receiver.recv() => {
                         let guard = db.read().await;
+                        let conduit_room = guard
+                            .rooms
+                            .id_from_alias(
+                                format!("#admins:{}", guard.globals.server_name())
+                                    .as_str()
+                                    .try_into()
+                                    .expect("#admins:server_name is a valid room alias"),
+                            )
+                            .expect("Database data for admin room alias must be valid")
+                            .expect("Admin room must exist");
+
                         let mutex_state = Arc::clone(
                             guard.globals
                                 .roomid_mutex_state
@@ -112,12 +113,12 @@ impl Admin {
 
                         match event {
                             AdminRoomEvent::SendMessage(content) => {
-                                send_message(content, guard, &state_lock);
+                                send_message(content, &conduit_room, guard, &state_lock);
                             }
                             AdminRoomEvent::ProcessMessage(room_message) => {
                                 let reply_message = process_admin_message(&*guard, room_message);
 
-                                send_message(reply_message, guard, &state_lock);
+                                send_message(reply_message, &conduit_room, guard, &state_lock);
                             }
                         }
 
@@ -724,7 +725,7 @@ pub(crate) async fn create_admin_room(db: &Database) -> Result<()> {
 pub(crate) async fn make_user_admin(
     db: &Database,
     user_id: &UserId,
-    displayname: String,
+    displayname: Option<String>,
 ) -> Result<()> {
     let admin_room_alias: Box<RoomAliasId> = format!("#admins:{}", db.globals.server_name())
         .try_into()
@@ -777,7 +778,7 @@ pub(crate) async fn make_user_admin(
             event_type: EventType::RoomMember,
             content: to_raw_value(&RoomMemberEventContent {
                 membership: MembershipState::Join,
-                displayname: Some(displayname),
+                displayname: displayname,
                 avatar_url: None,
                 is_direct: None,
                 third_party_invite: None,

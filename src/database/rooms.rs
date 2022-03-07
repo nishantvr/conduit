@@ -19,6 +19,7 @@ use ruma::{
             create::RoomCreateEventContent,
             member::{MembershipState, RoomMemberEventContent},
             power_levels::RoomPowerLevelsEventContent,
+            tombstone::RoomTombstoneEventContent,
         },
         tag::TagEvent,
         AnyStrippedStateEvent, AnySyncStateEvent, EventType,
@@ -41,7 +42,11 @@ use std::{
 use tokio::sync::MutexGuard;
 use tracing::{error, warn};
 
-use super::{abstraction::Tree, pusher};
+use super::{
+    abstraction::Tree,
+    admin::{create_admin_room, make_user_admin},
+    pusher,
+};
 
 /// The unique identifier of each state group.
 ///
@@ -2567,6 +2572,59 @@ impl Rooms {
                 db,
                 &state_lock,
             )?;
+
+            let admin_room_alias_id =
+                RoomAliasId::parse(format!("#admins:{}", db.globals.server_name()))
+                    .map_err(|_| Error::BadRequest(ErrorKind::InvalidParam, "Invalid alias."))?;
+            let old_admin_room_id = self.id_from_alias(&admin_room_alias_id)?.unwrap();
+
+            // If this was the last person in the admin room, destroy and
+            // recreate the admin room.
+            if room_id == old_admin_room_id && self.room_members(room_id).count() < 2 {
+                create_admin_room(db).await?;
+
+                let new_admin_room_id = self.id_from_alias(&admin_room_alias_id)?.unwrap();
+
+                let old_state_lock = state_lock;
+                let mutex_state = Arc::clone(
+                    db.globals
+                        .roomid_mutex_state
+                        .write()
+                        .unwrap()
+                        .entry(new_admin_room_id.to_owned())
+                        .or_default(),
+                );
+                let new_state_lock = mutex_state.lock().await;
+
+                let conduit_user =
+                    UserId::parse_with_server_name("conduit", db.globals.server_name())
+                        .expect("@conduit:server_name is valid");
+                self.build_and_append_pdu(
+                    PduBuilder {
+                        event_type: EventType::RoomTombstone,
+                        content: to_raw_value(&RoomTombstoneEventContent {
+                            body: "The admin room has been recreated.".to_owned(),
+                            replacement_room: new_admin_room_id,
+                        })
+                        .expect("event is valid, we just created it"),
+                        unsigned: None,
+                        state_key: Some("".to_owned()),
+                        redacts: None,
+                    },
+                    &conduit_user,
+                    &old_admin_room_id,
+                    db,
+                    &old_state_lock,
+                )?;
+
+                // Ensure the original lock is kept for at least this long
+                drop(old_state_lock);
+
+                let displayname = db.users.displayname(user_id)?;
+
+                drop(new_state_lock);
+                make_user_admin(db, user_id, displayname).await?;
+            }
         }
 
         Ok(())

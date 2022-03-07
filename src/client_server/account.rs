@@ -235,7 +235,7 @@ pub async fn register_route(
     // If this is the first real user, grant them admin privileges
     // Note: the server user, @conduit:servername, is generated first
     if db.users.count()? == 2 {
-        make_user_admin(&db, &user_id, displayname).await?;
+        make_user_admin(&db, &user_id, Some(displayname)).await?;
 
         warn!("Granting {} admin privileges as the first user", user_id);
     }
