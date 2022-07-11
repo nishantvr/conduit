@@ -38,6 +38,10 @@ Check out the [Conduit 1.0 Release Milestone](https://gitlab.com/famedly/conduit
 
 If you want to connect an Appservice to Conduit, take a look at [APPSERVICES.md](APPSERVICES.md).
 
+#### How can I administer my server?
+
+- Via the admin chat bot in the admin room: [ADMIN.md](ADMIN.md)
+
 #### How can I contribute?
 
 1. Look for an issue you would like to work on and make sure it's not assigned
