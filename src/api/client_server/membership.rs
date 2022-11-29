@@ -13,9 +13,9 @@ use ruma::{
     canonical_json::to_canonical_value,
     events::{
         room::member::{MembershipState, RoomMemberEventContent},
-        RoomEventType, StateEventType,
+        AnyStrippedStateEvent, RoomEventType, StateEventType,
     },
-    serde::Base64,
+    serde::{from_raw_json_value, Base64, Raw},
     CanonicalJsonObject, CanonicalJsonValue, EventId, OwnedEventId, OwnedRoomId, OwnedServerName,
     OwnedUserId, RoomId, RoomVersionId, UserId,
 };
@@ -34,41 +34,59 @@ use crate::{
 
 use super::get_alias_helper;
 
+type RawStateEvent = Raw<AnyStrippedStateEvent>;
+
+#[inline]
+fn extract_server(raw_event: &RawStateEvent) -> Option<OwnedServerName> {
+    let event: serde_json::Result<serde_json::Value> = from_raw_json_value(&raw_event.json());
+    let event = event.ok()?;
+    let sender = event.get("sender")?.as_str()?;
+    UserId::parse(&sender)
+        .ok()
+        .map(|user_id| user_id.server_name().into())
+}
+
+fn extract_known_servers<T>(events: T) -> HashSet<OwnedServerName>
+where
+    T: IntoIterator<Item = RawStateEvent>,
+{
+    events
+        .into_iter()
+        .filter_map(|e| extract_server(&e))
+        .collect()
+}
+
 /// # `POST /_matrix/client/r0/rooms/{roomId}/join`
 ///
 /// Tries to join the sender user into a room.
 ///
-/// - If the server knowns about this room: creates the join event and does auth rules locally
+/// - If the server knows about this room: creates the join event and does auth rules locally
 /// - If the server does not know about the room: asks other servers over federation
 pub async fn join_room_by_id_route(
     body: Ruma<join_room_by_id::v3::IncomingRequest>,
 ) -> Result<join_room_by_id::v3::Response> {
     let sender_user = body.sender_user.as_ref().expect("user is authenticated");
 
-    let mut servers = Vec::new(); // There is no body.server_name for /roomId/join
-    servers.extend(
+    // There is no `body.server_name` for /roomId/join
+    let mut servers = extract_known_servers(
         services()
             .rooms
             .state_cache
             .invite_state(sender_user, &body.room_id)?
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|event| serde_json::from_str(event.json().get()).ok())
-            .filter_map(|event: serde_json::Value| event.get("sender").cloned())
-            .filter_map(|sender| sender.as_str().map(|s| s.to_owned()))
-            .filter_map(|sender| UserId::parse(sender).ok())
-            .map(|user| user.server_name().to_owned()),
+            .unwrap_or_default(),
     );
 
-    servers.push(body.room_id.server_name().to_owned());
+    servers.insert(body.room_id.server_name().into());
 
-    join_room_by_id_helper(
+    let room_id = join_room_by_id_helper(
         body.sender_user.as_deref(),
         &body.room_id,
-        &servers,
+        servers,
         body.third_party_signed.as_ref(),
     )
-    .await
+    .await?;
+
+    Ok(join_room_by_id::v3::Response::new(room_id))
 }
 
 /// # `POST /_matrix/client/r0/join/{roomIdOrAlias}`
@@ -85,22 +103,16 @@ pub async fn join_room_by_id_or_alias_route(
 
     let (servers, room_id) = match OwnedRoomId::try_from(body.room_id_or_alias) {
         Ok(room_id) => {
-            let mut servers = body.server_name.clone();
-            servers.extend(
+            // There is no `body.server_name` for /roomId/join
+            let mut servers = extract_known_servers(
                 services()
                     .rooms
                     .state_cache
                     .invite_state(sender_user, &room_id)?
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(|event| serde_json::from_str(event.json().get()).ok())
-                    .filter_map(|event: serde_json::Value| event.get("sender").cloned())
-                    .filter_map(|sender| sender.as_str().map(|s| s.to_owned()))
-                    .filter_map(|sender| UserId::parse(sender).ok())
-                    .map(|user| user.server_name().to_owned()),
+                    .unwrap_or_default(),
             );
-
-            servers.push(room_id.server_name().to_owned());
+            servers.extend(body.server_name);
+            servers.insert(room_id.server_name().into());
             (servers, room_id)
         }
         Err(room_alias) => {
@@ -110,17 +122,15 @@ pub async fn join_room_by_id_or_alias_route(
         }
     };
 
-    let join_room_response = join_room_by_id_helper(
+    let room_id = join_room_by_id_helper(
         Some(sender_user),
         &room_id,
-        &servers,
+        servers,
         body.third_party_signed.as_ref(),
     )
     .await?;
 
-    Ok(join_room_by_id_or_alias::v3::Response {
-        room_id: join_room_response.room_id,
-    })
+    Ok(join_room_by_id_or_alias::v3::Response::new(room_id))
 }
 
 /// # `POST /_matrix/client/r0/rooms/{roomId}/leave`
@@ -455,12 +465,15 @@ pub async fn joined_members_route(
     Ok(joined_members::v3::Response { joined })
 }
 
-async fn join_room_by_id_helper(
+async fn join_room_by_id_helper<Servers>(
     sender_user: Option<&UserId>,
     room_id: &RoomId,
-    servers: &[OwnedServerName],
+    servers: Servers,
     _third_party_signed: Option<&IncomingThirdPartySigned>,
-) -> Result<join_room_by_id::v3::Response> {
+) -> Result<OwnedRoomId>
+where
+    Servers: IntoIterator<Item = OwnedServerName>,
+{
     let sender_user = sender_user.expect("user is authenticated");
 
     let mutex_state = Arc::clone(
@@ -488,7 +501,7 @@ async fn join_room_by_id_helper(
             let make_join_response = services()
                 .sending
                 .send_federation_request(
-                    remote_server,
+                    &remote_server,
                     federation::membership::prepare_join_event::v1::Request {
                         room_id,
                         user_id: sender_user,
@@ -593,7 +606,7 @@ async fn join_room_by_id_helper(
         let send_join_response = services()
             .sending
             .send_federation_request(
-                remote_server,
+                &remote_server,
                 federation::membership::create_join_event::v2::Request {
                     room_id,
                     event_id,
@@ -748,7 +761,7 @@ async fn join_room_by_id_helper(
 
     drop(state_lock);
 
-    Ok(join_room_by_id::v3::Response::new(room_id.to_owned()))
+    Ok(room_id.into())
 }
 
 fn validate_and_add_event_id(
@@ -1111,14 +1124,7 @@ async fn remote_leave_room(user_id: &UserId, room_id: &RoomId) -> Result<()> {
             "User is not invited.",
         ))?;
 
-    let servers: HashSet<_> = invite_state
-        .iter()
-        .filter_map(|event| serde_json::from_str(event.json().get()).ok())
-        .filter_map(|event: serde_json::Value| event.get("sender").cloned())
-        .filter_map(|sender| sender.as_str().map(|s| s.to_owned()))
-        .filter_map(|sender| UserId::parse(sender).ok())
-        .map(|user| user.server_name().to_owned())
-        .collect();
+    let servers = extract_known_servers(invite_state);
 
     for remote_server in servers {
         let make_leave_response = services()
@@ -1210,4 +1216,35 @@ async fn remote_leave_room(user_id: &UserId, room_id: &RoomId) -> Result<()> {
         .await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::api::client_server::membership::{extract_server, RawStateEvent};
+    use ruma::serde::Raw;
+    use ruma::OwnedServerName;
+
+    #[test]
+    fn extract_server_ok() {
+        let json = r#"{ "type": "sunrise", "sender": "@celestia:canterlot.eq", "content": { "sun": true }, "state_key": "" }"#;
+        let event: RawStateEvent = Raw::from_json_string(json.into()).unwrap();
+        assert_eq!(
+            extract_server(&event),
+            Some(OwnedServerName::try_from("canterlot.eq").unwrap())
+        )
+    }
+
+    #[test]
+    fn extract_server_empty() {
+        let json = r#"{ "type": "sunrise", "content": { "sun": true }, "state_key": "" }"#;
+        let event: RawStateEvent = Raw::from_json_string(json.into()).unwrap();
+        assert_eq!(extract_server(&event), None)
+    }
+
+    #[test]
+    fn extract_server_broken() {
+        let json = r#"{ "type": "sunrise",  "sender": "@celestia", "content": { "sun": true }, "state_key": "" }"#;
+        let event: RawStateEvent = Raw::from_json_string(json.into()).unwrap();
+        assert_eq!(extract_server(&event), None)
+    }
 }
