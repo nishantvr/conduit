@@ -85,8 +85,8 @@ pub enum FedDest {
 impl FedDest {
     fn into_https_string(self) -> String {
         match self {
-            Self::Literal(addr) => format!("https://{}", addr),
-            Self::Named(host, port) => format!("https://{}{}", host, port),
+            Self::Literal(addr) => format!("https://{addr}"),
+            Self::Named(host, port) => format!("https://{host}{port}"),
         }
     }
 
@@ -386,7 +386,7 @@ async fn find_actual_destination(destination: &'_ ServerName) -> (FedDest, FedDe
                                         }
 
                                         if let Some(port) = force_port {
-                                            FedDest::Named(delegated_hostname, format!(":{}", port))
+                                            FedDest::Named(delegated_hostname, format!(":{port}"))
                                         } else {
                                             add_port_to_hostname(&delegated_hostname)
                                         }
@@ -428,7 +428,7 @@ async fn find_actual_destination(destination: &'_ ServerName) -> (FedDest, FedDe
                                 }
 
                                 if let Some(port) = force_port {
-                                    FedDest::Named(hostname.clone(), format!(":{}", port))
+                                    FedDest::Named(hostname.clone(), format!(":{port}"))
                                 } else {
                                     add_port_to_hostname(&hostname)
                                 }
@@ -461,7 +461,7 @@ async fn query_srv_record(hostname: &'_ str) -> Option<FedDest> {
     if let Ok(Some(host_port)) = services()
         .globals
         .dns_resolver()
-        .srv_lookup(format!("_matrix._tcp.{}", hostname))
+        .srv_lookup(format!("_matrix._tcp.{hostname}"))
         .await
         .map(|srv| {
             srv.iter().next().map(|result| {
@@ -483,10 +483,7 @@ async fn request_well_known(destination: &str) -> Option<String> {
         &services()
             .globals
             .default_client()
-            .get(&format!(
-                "https://{}/.well-known/matrix/server",
-                destination
-            ))
+            .get(&format!("https://{destination}/.well-known/matrix/server"))
             .send()
             .await
             .ok()?
@@ -1119,8 +1116,8 @@ fn get_missing_events(
     }
 
     let events = linearize_previous_events(
-        latest_events.into_iter().cloned(),
-        earliest_events.into_iter().cloned(),
+        latest_events.iter().cloned(),
+        earliest_events.iter().cloned(),
         limit,
         get_pdu,
         event_filter,
@@ -1172,7 +1169,7 @@ where
         match pdu.get("prev_events") {
             None => {
                 error!(?pdu, "A stored event has no 'prev_events' field");
-                return None;
+                None
             }
             Some(prev_events) => {
                 let val = prev_events.clone().into();
@@ -1980,12 +1977,10 @@ pub async fn claim_keys_route(
 
 #[cfg(test)]
 mod tests {
-    use super::linearize_previous_events;
-    use super::{add_port_to_hostname, get_ip_with_port, FedDest};
+    use super::{add_port_to_hostname, get_ip_with_port, linearize_previous_events, FedDest};
     use ruma::{CanonicalJsonObject, CanonicalJsonValue, OwnedEventId};
     use serde::{Deserialize, Serialize};
-    use serde_json::value::RawValue;
-    use serde_json::Value;
+    use serde_json::{value::RawValue, Value};
     use std::collections::HashMap;
 
     #[test]
