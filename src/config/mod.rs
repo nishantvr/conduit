@@ -13,6 +13,23 @@ mod proxy;
 
 use self::proxy::ProxyConfig;
 
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub enum UrlPreviewMode {
+    All,
+    None,
+    Allowlist,
+}
+
+impl ToString for UrlPreviewMode {
+    fn to_string(&self) -> String {
+        match *self {
+            UrlPreviewMode::All => "All".to_string(),
+            UrlPreviewMode::None => "None".to_string(),
+            UrlPreviewMode::Allowlist => "Allowlist".to_string(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
     #[serde(default = "default_address")]
@@ -53,8 +70,6 @@ pub struct Config {
     pub allow_encryption: bool,
     #[serde(default = "false_fn")]
     pub allow_federation: bool,
-    #[serde(default = "false_fn")]
-    pub allow_url_preview: bool,
     #[serde(default = "true_fn")]
     pub allow_room_creation: bool,
     #[serde(default = "true_fn")]
@@ -86,6 +101,11 @@ pub struct Config {
     pub turn_ttl: u64,
 
     pub emergency_password: Option<String>,
+
+    #[serde(default = "default_url_preview_mode")]
+    pub url_preview_mode: UrlPreviewMode,
+    #[serde(default = "Vec::new")]
+    pub url_preview_allowlist: Vec<String>,
 
     #[serde(flatten)]
     pub catchall: BTreeMap<String, IgnoredAny>,
@@ -186,7 +206,6 @@ impl fmt::Display for Config {
             ),
             ("Allow encryption", &self.allow_encryption.to_string()),
             ("Allow federation", &self.allow_federation.to_string()),
-            ("Allow URL preview", &self.allow_url_preview.to_string()),
             ("Allow room creation", &self.allow_room_creation.to_string()),
             (
                 "JWT secret",
@@ -235,6 +254,8 @@ impl fmt::Display for Config {
             }),
             ("Well-known server name", well_known_server.as_str()),
             ("Well-known client URL", &self.well_known_client()),
+            ("URL preview mode", &self.url_preview_mode.to_string()),
+            ("URL preview allowlist", &self.url_preview_allowlist.join(", ")),
         ];
 
         let mut msg: String = "Active config values:\n\n".to_owned();
@@ -314,4 +335,8 @@ fn default_openid_token_ttl() -> u64 {
 // I know, it's a great name
 pub fn default_default_room_version() -> RoomVersionId {
     RoomVersionId::V10
+}
+
+pub fn default_url_preview_mode() -> UrlPreviewMode {
+    UrlPreviewMode::None
 }
