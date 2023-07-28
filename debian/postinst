@@ -84,6 +84,9 @@ allow_check_for_updates = true
 # Enable the display name lightning bolt on registration.
 enable_lightning_bolt = true
 
+# Allows clients to request a URL preview
+allow_url_preview = false
+
 # Servers listed here will be used to gather public keys of other servers.
 # Generally, copying this exactly should be enough. (Currently, Conduit doesn't
 # support batched key requests, so this list should only contain Synapse

@@ -324,6 +324,10 @@ impl Service {
         self.config.allow_federation
     }
 
+    pub fn allow_url_preview(&self) -> bool {
+        self.config.allow_url_preview
+    }
+
     pub fn allow_room_creation(&self) -> bool {
         self.config.allow_room_creation
     }

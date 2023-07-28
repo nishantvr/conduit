@@ -3,6 +3,9 @@ use std::{
     sync::{Arc, Mutex as StdMutex},
 };
 
+#[cfg(feature = "url_preview")]
+use std::sync::RwLock;
+
 use lru_cache::LruCache;
 use tokio::sync::{broadcast, Mutex};
 
@@ -118,7 +121,11 @@ impl Services {
             account_data: account_data::Service { db },
             admin: admin::Service::build(),
             key_backups: key_backups::Service { db },
-            media: media::Service { db },
+            media: media::Service {
+                db,
+                #[cfg(feature = "url_preview")]
+                url_preview_requests: RwLock::new(HashMap::new())
+            },
             sending: sending::Service::build(db, &config),
 
             globals: globals::Service::load(db, config)?,

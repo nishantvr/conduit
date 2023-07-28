@@ -11,14 +11,62 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, BufReader},
 };
 
+#[cfg(feature = "url_preview")]
+use {
+    std::{
+        collections::HashMap,
+        sync::{Arc, RwLock},
+    },
+    serde::Serialize,
+    std::time::SystemTime,
+    tokio::sync::Notify,
+};
+
 pub struct FileMeta {
     pub content_disposition: Option<String>,
     pub content_type: Option<String>,
     pub file: Vec<u8>,
 }
 
+#[cfg(feature = "url_preview")]
+#[derive(Serialize, Default)]
+pub struct UrlPreviewData {
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        rename(serialize = "og:title")
+    )]
+    pub title: Option<String>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        rename(serialize = "og:description")
+    )]
+    pub description: Option<String>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        rename(serialize = "og:image")
+    )]
+    pub image: Option<String>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        rename(serialize = "matrix:image:size")
+    )]
+    pub image_size: Option<usize>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        rename(serialize = "og:image:width")
+    )]
+    pub image_width: Option<u32>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        rename(serialize = "og:image:height")
+    )]
+    pub image_height: Option<u32>,
+}
+
 pub struct Service {
     pub db: &'static dyn Data,
+    #[cfg(feature = "url_preview")]
+    pub url_preview_requests: RwLock<HashMap<String, Arc<Notify>>>,
 }
 
 impl Service {
@@ -224,5 +272,24 @@ impl Service {
         } else {
             Ok(None)
         }
+    }
+
+    #[cfg(feature = "url_preview")]
+    pub async fn get_url_preview(&self, url: &str) -> Option<UrlPreviewData> {
+        self.db.get_url_preview(url)
+    }
+
+    #[cfg(feature = "url_preview")]
+    pub async fn remove_url_preview(&self, url: &str) -> Result<()> {
+        // TODO: also remove the downloaded image
+        self.db.remove_url_preview(url)
+    }
+
+    #[cfg(feature = "url_preview")]
+    pub async fn set_url_preview(&self, url: &str, data: &UrlPreviewData) -> Result<()> {
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("valid system time");
+        self.db.set_url_preview(url, data, now)
     }
 }
