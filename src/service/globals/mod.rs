@@ -12,7 +12,6 @@ use futures_util::FutureExt;
 use hickory_resolver::TokioAsyncResolver;
 use hyper_util::client::legacy::connect::dns::{GaiResolver, Name as HyperName};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use crate::config::UrlPreviewMode;
 use ruma::{
     api::{client::sync::sync_events, federation::discovery::ServerSigningKeys},
     DeviceId, RoomVersionId, ServerName, UserId,
@@ -323,10 +322,6 @@ impl Service {
 
     pub fn allow_federation(&self) -> bool {
         self.config.allow_federation
-    }
-
-    pub fn url_preview_mode(&self) -> UrlPreviewMode {
-        self.config.url_preview_mode
     }
 
     pub fn url_preview_allowlist(&self) -> &Vec<String> {

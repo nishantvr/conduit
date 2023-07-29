@@ -97,12 +97,7 @@ trusted_servers = ["matrix.org"]
 # [0]: https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives
 #log = "..."
 
-# possible URL preview modes:
-#  None: previews disabled
-#  All:  previews for any URL allowed
-#  Allowlist: only domains in \`url_preview_allowlist\` are allowed
-url_preview_mode = "None"
-url_preview_allowlist = ["google.com", "youtube.com", "www.youtube.com"]
+url_preview_allowlist = []
 EOF
     fi
     ;;

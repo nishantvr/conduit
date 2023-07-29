@@ -66,12 +66,7 @@ trusted_servers = ["matrix.org"]
 address = "127.0.0.1" # This makes sure Conduit can only be reached using the reverse proxy
 #address = "0.0.0.0" # If Conduit is running in a container, make sure the reverse proxy (ie. Traefik) can reach it.
 
-# possible URL preview modes:
-#  None: previews disabled
-#  All:  previews for any URL allowed
-#  Allowlist: only domains in `url_preview_allowlist` are allowed
-url_preview_mode = "None"
-url_preview_allowlist = ["google.com", "youtube.com", "www.youtube.com"]
+url_preview_allowlist = []
 
 [global.well_known]
 # Conduit handles the /.well-known/matrix/* endpoints, making both clients and servers try to access conduit with the host

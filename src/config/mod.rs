@@ -13,23 +13,6 @@ mod proxy;
 
 use self::proxy::ProxyConfig;
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-pub enum UrlPreviewMode {
-    All,
-    None,
-    Allowlist,
-}
-
-impl ToString for UrlPreviewMode {
-    fn to_string(&self) -> String {
-        match *self {
-            UrlPreviewMode::All => "All".to_string(),
-            UrlPreviewMode::None => "None".to_string(),
-            UrlPreviewMode::Allowlist => "Allowlist".to_string(),
-        }
-    }
-}
-
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
     #[serde(default = "default_address")]
@@ -102,8 +85,6 @@ pub struct Config {
 
     pub emergency_password: Option<String>,
 
-    #[serde(default = "default_url_preview_mode")]
-    pub url_preview_mode: UrlPreviewMode,
     #[serde(default = "Vec::new")]
     pub url_preview_allowlist: Vec<String>,
 
@@ -254,7 +235,6 @@ impl fmt::Display for Config {
             }),
             ("Well-known server name", well_known_server.as_str()),
             ("Well-known client URL", &self.well_known_client()),
-            ("URL preview mode", &self.url_preview_mode.to_string()),
             ("URL preview allowlist", &self.url_preview_allowlist.join(", ")),
         ];
 
@@ -335,8 +315,4 @@ fn default_openid_token_ttl() -> u64 {
 // I know, it's a great name
 pub fn default_default_room_version() -> RoomVersionId {
     RoomVersionId::V10
-}
-
-pub fn default_url_preview_mode() -> UrlPreviewMode {
-    UrlPreviewMode::None
 }
