@@ -1,10 +1,7 @@
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Arc, Mutex as StdMutex},
+    sync::{Arc, Mutex as StdMutex, RwLock as StdRwLock},
 };
-
-#[cfg(feature = "url_preview")]
-use std::sync::RwLock;
 
 use lru_cache::LruCache;
 use tokio::sync::{broadcast, Mutex};
@@ -123,8 +120,7 @@ impl Services {
             key_backups: key_backups::Service { db },
             media: media::Service {
                 db,
-                #[cfg(feature = "url_preview")]
-                url_preview_requests: RwLock::new(HashMap::new())
+                url_preview_requests: StdRwLock::new(HashMap::new())
             },
             sending: sending::Service::build(db, &config),
 

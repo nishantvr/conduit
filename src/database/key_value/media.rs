@@ -1,9 +1,6 @@
 use ruma::api::client::error::ErrorKind;
 
-use crate::{database::KeyValueDatabase, service, utils, Error, Result};
-
-#[cfg(feature = "url_preview")]
-use crate::service::media::UrlPreviewData;
+use crate::{database::KeyValueDatabase, service::{self, media::UrlPreviewData}, utils, Error, Result};
 
 impl service::media::Data for KeyValueDatabase {
     fn create_file_metadata(
@@ -83,12 +80,10 @@ impl service::media::Data for KeyValueDatabase {
         Ok((content_disposition, content_type, key))
     }
 
-    #[cfg(feature = "url_preview")]
     fn remove_url_preview(&self, url: &str) -> Result<()> {
         self.url_previews.remove(url.as_bytes())
     }
 
-    #[cfg(feature = "url_preview")]
     fn set_url_preview(&self, url: &str, data: &UrlPreviewData, timestamp: std::time::Duration) -> Result<()> {
         let mut value = Vec::<u8>::new();
         value.extend_from_slice(&timestamp.as_secs().to_be_bytes());
@@ -123,7 +118,6 @@ impl service::media::Data for KeyValueDatabase {
         self.url_previews.insert(url.as_bytes(), &value)
     }
 
-    #[cfg(feature = "url_preview")]
     fn get_url_preview(&self, url: &str) -> Option<UrlPreviewData> {
         let values = self.url_previews.get(url.as_bytes()).ok()??;
 

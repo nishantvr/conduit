@@ -18,13 +18,11 @@ pub trait Data: Send + Sync {
         height: u32,
     ) -> Result<(Option<String>, Option<String>, Vec<u8>)>;
 
-    #[cfg(feature = "url_preview")]
     fn remove_url_preview(
         &self,
         url: &str
     ) -> Result<()>;
 
-    #[cfg(feature = "url_preview")]
     fn set_url_preview(
         &self,
         url: &str,
@@ -32,7 +30,6 @@ pub trait Data: Send + Sync {
         timestamp: std::time::Duration,
     ) -> Result<()>;
 
-    #[cfg(feature = "url_preview")]
     fn get_url_preview(
         &self,
         url: &str

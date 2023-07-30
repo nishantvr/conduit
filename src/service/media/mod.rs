@@ -1,5 +1,10 @@
 mod data;
-use std::io::Cursor;
+use std::{
+    io::Cursor,
+    collections::HashMap,
+    sync::{Arc, RwLock},
+    time::SystemTime,
+};
 
 pub use data::Data;
 
@@ -9,18 +14,9 @@ use image::imageops::FilterType;
 use tokio::{
     fs::File,
     io::{AsyncReadExt, AsyncWriteExt, BufReader},
+    sync::Notify,
 };
-
-#[cfg(feature = "url_preview")]
-use {
-    std::{
-        collections::HashMap,
-        sync::{Arc, RwLock},
-    },
-    serde::Serialize,
-    std::time::SystemTime,
-    tokio::sync::Notify,
-};
+use serde::Serialize;
 
 pub struct FileMeta {
     pub content_disposition: Option<String>,
@@ -28,7 +24,6 @@ pub struct FileMeta {
     pub file: Vec<u8>,
 }
 
-#[cfg(feature = "url_preview")]
 #[derive(Serialize, Default)]
 pub struct UrlPreviewData {
     #[serde(
@@ -65,7 +60,6 @@ pub struct UrlPreviewData {
 
 pub struct Service {
     pub db: &'static dyn Data,
-    #[cfg(feature = "url_preview")]
     pub url_preview_requests: RwLock<HashMap<String, Arc<Notify>>>,
 }
 
@@ -274,18 +268,15 @@ impl Service {
         }
     }
 
-    #[cfg(feature = "url_preview")]
     pub async fn get_url_preview(&self, url: &str) -> Option<UrlPreviewData> {
         self.db.get_url_preview(url)
     }
 
-    #[cfg(feature = "url_preview")]
     pub async fn remove_url_preview(&self, url: &str) -> Result<()> {
         // TODO: also remove the downloaded image
         self.db.remove_url_preview(url)
     }
 
-    #[cfg(feature = "url_preview")]
     pub async fn set_url_preview(&self, url: &str, data: &UrlPreviewData) -> Result<()> {
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
