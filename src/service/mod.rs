@@ -120,7 +120,7 @@ impl Services {
             key_backups: key_backups::Service { db },
             media: media::Service {
                 db,
-                url_preview_requests: StdRwLock::new(HashMap::new())
+                url_preview_mutex: StdRwLock::new(HashMap::new()),
             },
             sending: sending::Service::build(db, &config),
 

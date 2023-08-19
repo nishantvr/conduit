@@ -14,7 +14,7 @@ use image::imageops::FilterType;
 use tokio::{
     fs::File,
     io::{AsyncReadExt, AsyncWriteExt, BufReader},
-    sync::Notify,
+    sync::Mutex,
 };
 use serde::Serialize;
 
@@ -60,7 +60,7 @@ pub struct UrlPreviewData {
 
 pub struct Service {
     pub db: &'static dyn Data,
-    pub url_preview_requests: RwLock<HashMap<String, Arc<Notify>>>,
+    pub url_preview_mutex: RwLock<HashMap<String, Arc<Mutex<()>>>>,
 }
 
 impl Service {
