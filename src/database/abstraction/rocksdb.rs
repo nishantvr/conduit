@@ -1,4 +1,4 @@
-use super::{super::Config, watchers::Watchers, KeyValueDatabaseEngine, KvTree};
+use super::{super::Config, watchers::Watchers, KeyValueDatabaseEngine, KvExport, KvTree};
 use crate::{utils, Result};
 use std::{
     future::Future,
@@ -11,6 +11,7 @@ pub struct Engine {
     max_open_files: i32,
     cache: rocksdb::Cache,
     old_cfs: Vec<String>,
+    database_path: String,
 }
 
 pub struct RocksDbEngineTree<'a> {
@@ -85,6 +86,7 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
             max_open_files: config.rocksdb_max_open_files,
             cache: rocksdb_cache,
             old_cfs: cfs,
+            database_path: config.database_path.clone(),
         }))
     }
 
@@ -126,6 +128,30 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
             self.cache.get_pinned_usage() as f64 / 1024.0 / 1024.0,
         ))
     }
+
+    fn export(&self, exporter: &mut Box<dyn KvExport>) -> Result<()> {
+        let snapshot = self.rocks.snapshot();
+        let indexes = rocksdb::DBWithThreadMode::<rocksdb::MultiThreaded>::list_cf(
+            &rocksdb::Options::default(),
+            &self.database_path,
+        )
+        .unwrap();
+        for index in indexes {
+            if let Some(handle) = self.rocks.cf_handle(&index) {
+                exporter.start_index(&index)?;
+                let data = snapshot.iterator_cf(&handle, rocksdb::IteratorMode::Start);
+                for ele in data {
+                    if let Ok((key, value)) = ele {
+                        exporter.key_value(&key, &value)?;
+                    }
+                }
+                exporter.end_index(&index)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn clear_caches(&self) {}
 }
 
 impl RocksDbEngineTree<'_> {

@@ -41,6 +41,17 @@ pub trait KeyValueDatabaseEngine: Send + Sync {
     fn memory_usage(&self) -> Result<String> {
         Ok("Current database engine does not support memory usage reporting.".to_owned())
     }
+    fn clear_caches(&self) {}
+
+    fn export(&self, _exporter: &mut Box<dyn KvExport>) -> Result<()> {
+        unimplemented!()
+    }
+}
+
+pub trait KvExport {
+    fn start_index(&mut self, name: &str) -> Result<()>;
+    fn key_value(&mut self, key: &[u8], value: &[u8]) -> Result<()>;
+    fn end_index(&mut self, name: &str) -> Result<()>;
 }
 
 pub trait KvTree: Send + Sync {

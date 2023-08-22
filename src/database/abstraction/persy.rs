@@ -1,6 +1,6 @@
 use crate::{
     database::{
-        abstraction::{watchers::Watchers, KeyValueDatabaseEngine, KvTree},
+        abstraction::{watchers::Watchers, KeyValueDatabaseEngine, KvExport, KvTree},
         Config,
     },
     Result,
@@ -43,6 +43,22 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
     }
 
     fn flush(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn export(&self, exporter: &mut Box<dyn KvExport>) -> Result<()> {
+        let snapshot = self.persy.snapshot()?;
+        let indexes = snapshot.list_indexes()?;
+        for (index, _) in indexes {
+            exporter.start_index(&index)?;
+            let data = snapshot.range::<ByteVec, ByteVec, _>(&index, ..)?;
+            for (key, values) in data {
+                for value in values {
+                    exporter.key_value(&key, &value)?;
+                }
+            }
+            exporter.end_index(&index)?;
+        }
         Ok(())
     }
 }
