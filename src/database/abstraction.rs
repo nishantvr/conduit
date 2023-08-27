@@ -49,9 +49,9 @@ pub trait KeyValueDatabaseEngine: Send + Sync {
 }
 
 pub trait KvExport {
-    fn start_index(&mut self, name: &str) -> Result<()>;
+    fn start_tree(&mut self, name: &str) -> Result<()>;
     fn key_value(&mut self, key: &[u8], value: &[u8]) -> Result<()>;
-    fn end_index(&mut self, name: &str) -> Result<()>;
+    fn end_tree(&mut self, name: &str) -> Result<()>;
 }
 
 pub trait KvTree: Send + Sync {

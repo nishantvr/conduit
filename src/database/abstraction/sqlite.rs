@@ -1,4 +1,4 @@
-use super::{watchers::Watchers, KeyValueDatabaseEngine, KvTree};
+use super::{watchers::Watchers, KeyValueDatabaseEngine, KvExport, KvTree};
 use crate::{database::Config, Result};
 use parking_lot::{Mutex, MutexGuard};
 use rusqlite::{Connection, DatabaseName::Main, OptionalExtension};
@@ -78,6 +78,14 @@ impl Engine {
             .pragma_update(Some(Main), "wal_checkpoint", "RESTART")?;
         Ok(())
     }
+
+    pub fn open_tree_impl(self: &Arc<Self>, name: &str) -> Arc<dyn KvTree> {
+        Arc::new(SqliteTable {
+            engine: Arc::clone(self),
+            name: name.to_owned(),
+            watchers: Watchers::default(),
+        })
+    }
 }
 
 impl KeyValueDatabaseEngine for Arc<Engine> {
@@ -108,11 +116,7 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
     fn open_tree(&self, name: &str) -> Result<Arc<dyn KvTree>> {
         self.write_lock().execute(&format!("CREATE TABLE IF NOT EXISTS {name} ( \"key\" BLOB PRIMARY KEY, \"value\" BLOB NOT NULL )"), [])?;
 
-        Ok(Arc::new(SqliteTable {
-            engine: Arc::clone(self),
-            name: name.to_owned(),
-            watchers: Watchers::default(),
-        }))
+        Ok(self.open_tree_impl(name))
     }
 
     fn flush(&self) -> Result<()> {
@@ -122,6 +126,27 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
 
     fn cleanup(&self) -> Result<()> {
         self.flush_wal()
+    }
+
+    fn export(&self, exporter: &mut Box<dyn KvExport>) -> Result<()> {
+        // TODO: rusqlite do not support snapshot yet, change this when they are supported
+        let tables: Vec<String> = {
+            let guard = self.read_lock();
+            guard
+                .prepare("SELECT name FROM sqlite_master WHERE type='table'")?
+                .query_map([], |row| row.get(0))?
+                .map(|r| r.unwrap())
+                .collect()
+        };
+        for table in &tables {
+            exporter.start_tree(table)?;
+            let tree = self.open_tree_impl(table);
+            for (key, value) in tree.iter() {
+                exporter.key_value(&key, &value)?;
+            }
+            exporter.end_tree(&table)?;
+        }
+        Ok(())
     }
 }
 

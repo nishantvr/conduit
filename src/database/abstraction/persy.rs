@@ -50,14 +50,14 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
         let snapshot = self.persy.snapshot()?;
         let indexes = snapshot.list_indexes()?;
         for (index, _) in indexes {
-            exporter.start_index(&index)?;
+            exporter.start_tree(&index)?;
             let data = snapshot.range::<ByteVec, ByteVec, _>(&index, ..)?;
             for (key, values) in data {
                 for value in values {
                     exporter.key_value(&key, &value)?;
                 }
             }
-            exporter.end_index(&index)?;
+            exporter.end_tree(&index)?;
         }
         Ok(())
     }

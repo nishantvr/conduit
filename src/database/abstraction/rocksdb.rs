@@ -131,21 +131,21 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
 
     fn export(&self, exporter: &mut Box<dyn KvExport>) -> Result<()> {
         let snapshot = self.rocks.snapshot();
-        let indexes = rocksdb::DBWithThreadMode::<rocksdb::MultiThreaded>::list_cf(
+        let column_familes = rocksdb::DBWithThreadMode::<rocksdb::MultiThreaded>::list_cf(
             &rocksdb::Options::default(),
             &self.database_path,
         )
         .unwrap();
-        for index in indexes {
-            if let Some(handle) = self.rocks.cf_handle(&index) {
-                exporter.start_index(&index)?;
+        for column_family in column_familes {
+            if let Some(handle) = self.rocks.cf_handle(&column_family) {
+                exporter.start_tree(&column_family)?;
                 let data = snapshot.iterator_cf(&handle, rocksdb::IteratorMode::Start);
                 for ele in data {
                     if let Ok((key, value)) = ele {
                         exporter.key_value(&key, &value)?;
                     }
                 }
-                exporter.end_index(&index)?;
+                exporter.end_tree(&column_family)?;
             }
         }
         Ok(())

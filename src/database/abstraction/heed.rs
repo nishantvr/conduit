@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use super::{KeyValueDatabaseEngine, KvTree};
+use super::{KeyValueDatabaseEngine, KvExport, KvTree};
 
 type TupleOfBytes = (Vec<u8>, Vec<u8>);
 
@@ -64,6 +64,20 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
 
     fn flush(&self) -> Result<()> {
         self.env.force_sync().map_err(convert_error)?;
+        Ok(())
+    }
+
+    fn export(&self, exporter: &mut Box<dyn KvExport>) -> Result<()> {
+        // Heed do not support snapshots
+        let trees: Vec<String> = unimplemented!("heed has no way lo list trees");
+        for tree_name in &trees {
+            exporter.start_tree(tree_name)?;
+            let tree = self.open_tree(tree_name)?;
+            for (key, value) in tree.iter() {
+                exporter.key_value(&key, &value)?;
+            }
+            exporter.end_tree(&tree_name)?;
+        }
         Ok(())
     }
 }
