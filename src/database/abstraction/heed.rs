@@ -49,7 +49,7 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
         }))
     }
 
-    fn open_tree(&self, name: &'static str) -> Result<Arc<dyn KvTree>> {
+    fn open_tree(&self, name: &str) -> Result<Arc<dyn KvTree>> {
         // Creates the db if it doesn't exist already
         Ok(Arc::new(EngineTree {
             engine: self.clone(),
@@ -67,7 +67,7 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
         Ok(())
     }
 
-    fn export(&self, exporter: &mut Box<dyn KvExport>) -> Result<()> {
+    fn export(&self, exporter: &mut dyn KvExport) -> Result<()> {
         // Heed do not support snapshots
         let trees: Vec<String> = unimplemented!("heed has no way lo list trees");
         for tree_name in &trees {

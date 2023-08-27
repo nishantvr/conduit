@@ -33,7 +33,7 @@ pub trait KeyValueDatabaseEngine: Send + Sync {
     fn open(config: &Config) -> Result<Self>
     where
         Self: Sized;
-    fn open_tree(&self, name: &'static str) -> Result<Arc<dyn KvTree>>;
+    fn open_tree(&self, name: &str) -> Result<Arc<dyn KvTree>>;
     fn flush(&self) -> Result<()>;
     fn cleanup(&self) -> Result<()> {
         Ok(())
@@ -43,9 +43,7 @@ pub trait KeyValueDatabaseEngine: Send + Sync {
     }
     fn clear_caches(&self) {}
 
-    fn export(&self, _exporter: &mut Box<dyn KvExport>) -> Result<()> {
-        unimplemented!()
-    }
+    fn export(&self, exporter: &mut dyn KvExport) -> Result<()>;
 }
 
 pub trait KvExport {

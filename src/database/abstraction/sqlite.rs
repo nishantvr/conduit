@@ -128,7 +128,7 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
         self.flush_wal()
     }
 
-    fn export(&self, exporter: &mut Box<dyn KvExport>) -> Result<()> {
+    fn export(&self, exporter: &mut dyn KvExport) -> Result<()> {
         // TODO: rusqlite do not support snapshot yet, change this when they are supported
         let tables: Vec<String> = {
             let guard = self.read_lock();
