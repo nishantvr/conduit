@@ -1,5 +1,7 @@
 use crate::database::{
-    abstraction::{KeyValueDatabaseEngine, KvExport, KvTree},
+    abstraction::{
+        json_stream_export::KeyValueJsonExporter, KeyValueDatabaseEngine, KvExport, KvTree,
+    },
     Config,
 };
 use std::sync::Arc;
@@ -325,6 +327,23 @@ where
     check_data(&instance_r, "two");
 }
 
+fn test_export_import_json<T>(test_name: &str)
+where
+    Arc<T>: KeyValueDatabaseEngine,
+{
+    let (instance, _db_folder) = open_instance(test_name);
+    insert_data(&instance, "one");
+    insert_data(&instance, "two");
+    let mut buffer = Vec::new();
+    instance.export_json_stream(&mut buffer).unwrap();
+    let (instance_r, _db_folder) = open_instance(&format!("{}_restore", test_name));
+    instance_r
+        .import_json_stream(&mut std::io::Cursor::new(buffer))
+        .unwrap();
+    check_data(&instance_r, "one");
+    check_data(&instance_r, "two");
+}
+
 #[cfg(feature = "sqlite")]
 mod sqlite {
 
@@ -383,6 +402,10 @@ mod sqlite {
     #[test]
     fn sqlite_export_import() {
         test_export_import::<Engine>("sqlite_export_import")
+    }
+    #[test]
+    fn sqlite_export_import_json() {
+        test_export_import_json::<Engine>("sqlite_export_import_json")
     }
 }
 
@@ -446,6 +469,10 @@ mod rocksdb {
     fn rocksdb_export_import() {
         test_export_import::<Engine>("rocksdb_export_import")
     }
+    #[test]
+    fn rocksdb_export_import_json() {
+        test_export_import_json::<Engine>("rocksdb_export_import_json")
+    }
 }
 #[cfg(feature = "persy")]
 mod persy {
@@ -506,5 +533,10 @@ mod persy {
     #[test]
     fn persy_export_import() {
         test_export_import::<Engine>("persy_export_import")
+    }
+
+    #[test]
+    fn persy_export_import_json() {
+        test_export_import_json::<Engine>("persy_export_import_json")
     }
 }

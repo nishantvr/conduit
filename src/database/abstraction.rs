@@ -26,6 +26,8 @@ pub mod persy;
 ))]
 pub mod watchers;
 
+pub mod json_stream_export;
+
 #[cfg(test)]
 mod tests;
 
