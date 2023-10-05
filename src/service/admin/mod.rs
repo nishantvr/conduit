@@ -9,6 +9,7 @@ use clap::{Parser, Subcommand};
 use regex::Regex;
 use ruma::{
     events::{
+        relation::InReplyTo,
         room::{
             canonical_alias::RoomCanonicalAliasEventContent,
             create::RoomCreateEventContent,
@@ -16,12 +17,12 @@ use ruma::{
             history_visibility::{HistoryVisibility, RoomHistoryVisibilityEventContent},
             join_rules::{JoinRule, RoomJoinRulesEventContent},
             member::{MembershipState, RoomMemberEventContent},
-            message::{RoomMessageEventContent, Relation::Reply},
+            message::{Relation::Reply, RoomMessageEventContent},
             name::RoomNameEventContent,
             power_levels::RoomPowerLevelsEventContent,
             topic::RoomTopicEventContent,
         },
-        TimelineEventType, relation::InReplyTo,
+        TimelineEventType,
     },
     EventId, OwnedRoomAliasId, RoomAliasId, RoomId, RoomVersionId, ServerName, UserId,
 };
@@ -47,23 +48,23 @@ enum AdminCommand {
     #[command(subcommand)]
     /// Commands for managing appservices
     Appservice(AppserviceCommand),
-    
+
     #[command(subcommand)]
     /// Commands for managing local users
     User(UserCommand),
-    
+
     #[command(subcommand)]
     /// Commands for managing rooms
     Room(RoomCommand),
-    
+
     #[command(subcommand)]
     /// Commands for managing federation
     Federation(FederationCommand),
-    
+
     #[command(subcommand)]
     /// Commands for managing the server
     Server(ServerCommand),
-    
+
     #[command(subcommand)]
     // TODO: should i split out debug commands to a separate thing? the
     // debug commands seem like they could fit in the other categories fine
@@ -133,7 +134,7 @@ enum UserCommand {
     ///
     /// User will not be removed from all rooms by default.
     /// Use --leave-rooms to force the user to leave all rooms
-    Deactivate{
+    Deactivate {
         #[arg(short, long)]
         leave_rooms: bool,
         user_id: Box<UserId>,
@@ -161,7 +162,7 @@ enum UserCommand {
         /// Also deactivate admin accounts
         force: bool,
     },
-    
+
     /// List local users in the database
     List,
 }
@@ -170,9 +171,7 @@ enum UserCommand {
 #[derive(Subcommand)]
 enum RoomCommand {
     /// List all rooms the server knows about
-    List {
-        page: Option<usize>,
-    },
+    List { page: Option<usize> },
 
     #[command(subcommand)]
     /// Manage rooms' aliases
@@ -191,20 +190,20 @@ enum RoomAliasCommand {
         #[arg(short, long)]
         /// Set the alias even if a room is already using it
         force: bool,
-        
+
         /// The room id to set the alias on
         room_id: Box<RoomId>,
-        
+
         /// The alias localpart to use (`alias`, not `#alias:servername.tld`)
         room_alias_localpart: Box<String>,
     },
-    
+
     /// Remove an alias
     Remove {
         /// The alias localpart to remove (`alias`, not `#alias:servername.tld`)
         room_alias_localpart: Box<String>,
     },
-    
+
     /// Show which room is using an alias
     Which {
         /// The alias localpart to look up (`alias`, not `#alias:servername.tld`)
@@ -226,7 +225,7 @@ enum RoomDirectoryCommand {
         /// The room id of the room to publish
         room_id: Box<RoomId>,
     },
-    
+
     /// Unpublish a room to the room directory
     Unpublish {
         /// The room id of the room to unpublish
@@ -235,9 +234,7 @@ enum RoomDirectoryCommand {
 
     /// List rooms that are published
     // TODO: is this really necessary?
-    List {
-        page: Option<usize>,
-    },
+    List { page: Option<usize> },
 }
 
 #[cfg_attr(test, derive(Debug))]
@@ -245,13 +242,13 @@ enum RoomDirectoryCommand {
 enum FederationCommand {
     /// List all rooms we are currently handling an incoming pdu from
     IncomingFederation,
-    
+
     /// Disables incoming federation handling for a room.
     DisableRoom { room_id: Box<RoomId> },
-    
+
     /// Enables incoming federation handling for a room again.
     EnableRoom { room_id: Box<RoomId> },
-    
+
     #[command(verbatim_doc_comment)]
     /// Verify json signatures
     /// [commandbody]
@@ -302,7 +299,7 @@ enum DebugCommand {
 enum ServerCommand {
     /// Show configuration values
     ShowConfig,
-    
+
     /// Print database memory usage statistics
     MemoryUsage,
 
@@ -360,11 +357,17 @@ impl Service {
             .expect("Database data for admin room alias must be valid")
             .expect("Admin room must exist");
 
-        let send_message = |mut message: RoomMessageEventContent, reply: Option<Arc<EventId>>, mutex_lock: &MutexGuard<'_, ()>| {
+        let send_message = |mut message: RoomMessageEventContent,
+                            reply: Option<Arc<EventId>>,
+                            mutex_lock: &MutexGuard<'_, ()>| {
             if let Some(reply) = reply {
-                message.relates_to = Some(Reply { in_reply_to: InReplyTo { event_id: reply.into() } })
+                message.relates_to = Some(Reply {
+                    in_reply_to: InReplyTo {
+                        event_id: reply.into(),
+                    },
+                })
             }
-            
+
             services()
                 .rooms
                 .timeline
@@ -489,7 +492,9 @@ impl Service {
         let reply_message_content = match command {
             AdminCommand::Appservice(command) => match command {
                 AppserviceCommand::Register => {
-                    if body.len() > 2 && body[0].trim().starts_with("```") && body.last().unwrap().trim() == "```"
+                    if body.len() > 2
+                        && body[0].trim().starts_with("```")
+                        && body.last().unwrap().trim() == "```"
                     {
                         let appservice_config = body[1..body.len() - 1].join("\n");
                         let parsed_config =
@@ -524,17 +529,19 @@ impl Service {
                         "Failed to unregister appservice: {e}"
                     )),
                 },
-                AppserviceCommand::Show { appservice_identifier } => {
+                AppserviceCommand::Show {
+                    appservice_identifier,
+                } => {
                     match services()
                         .appservice
-                        .get_registration(&appservice_identifier) {
+                        .get_registration(&appservice_identifier)
+                    {
                         Ok(Some(config)) => {
                             let config_str = serde_yaml::to_string(&config)
                                 .expect("config should've been validated on register");
                             let output = format!(
                                 "Config for {}:\n\n```yaml\n{}\n```",
-                                appservice_identifier,
-                                config_str,
+                                appservice_identifier, config_str,
                             );
                             let output_html = format!(
                                 "Config for {}:\n\n<pre><code class=\"language-yaml\">{}</code></pre>",
@@ -542,8 +549,10 @@ impl Service {
                                 escape_html(&config_str),
                             );
                             RoomMessageEventContent::text_html(output, output_html)
-                        },
-                        Ok(None) => RoomMessageEventContent::text_plain("Appservice does not exist."),
+                        }
+                        Ok(None) => {
+                            RoomMessageEventContent::text_plain("Appservice does not exist.")
+                        }
                         Err(_) => RoomMessageEventContent::text_plain("Failed to get appservice."),
                     }
                 }
@@ -568,11 +577,12 @@ impl Service {
                         RoomMessageEventContent::text_plain("Failed to get appservices.")
                     }
                 }
-            }
+            },
             AdminCommand::User(command) => match command {
                 UserCommand::List => match services().users.list_local_users() {
                     Ok(users) => {
-                        let mut msg: String = format!("Found {} local user account(s):\n", users.len());
+                        let mut msg: String =
+                            format!("Found {} local user account(s):\n", users.len());
                         msg += &users.join("\n");
                         RoomMessageEventContent::text_plain(&msg)
                     }
@@ -640,7 +650,10 @@ impl Service {
                         "Created user with user_id: {user_id} and password: {password}"
                     ))
                 }
-                UserCommand::Deactivate { leave_rooms, user_id } => {
+                UserCommand::Deactivate {
+                    leave_rooms,
+                    user_id,
+                } => {
                     let user_id = Arc::<UserId>::from(user_id);
                     if services().users.exists(&user_id)? {
                         RoomMessageEventContent::text_plain(format!(
@@ -702,9 +715,11 @@ impl Service {
                             "Couldn't reset the password for user {user_id}: {e}"
                         )),
                     }
-                },
+                }
                 UserCommand::DeactivateAll { leave_rooms, force } => {
-                    if body.len() > 2 && body[0].trim().starts_with("```") && body.last().unwrap().trim() == "```"
+                    if body.len() > 2
+                        && body[0].trim().starts_with("```")
+                        && body.last().unwrap().trim() == "```"
                     {
                         let usernames = body.clone().drain(1..body.len() - 1).collect::<Vec<_>>();
 
@@ -761,37 +776,57 @@ impl Service {
                             "Expected code block in command body. Add --help for details.",
                         )
                     }
-                },
-            }
+                }
+            },
             AdminCommand::Room(command) => match command {
                 RoomCommand::List { page } => {
                     // TODO: i know there's a way to do this with clap, but i can't seem to find it
                     let page = page.unwrap_or(1);
-                    let mut rooms = services().rooms.metadata.iter_ids()
+                    let mut rooms = services()
+                        .rooms
+                        .metadata
+                        .iter_ids()
                         .filter_map(|r| r.ok())
-                        .map(|id| (
-                            id.clone(),
-                            services().rooms.state_cache.room_joined_count(&id).ok().flatten().unwrap_or(0),
-                            services().rooms.state_accessor.get_name(&id).ok().flatten().unwrap_or(id.to_string()),
-                        ))
+                        .map(|id| {
+                            (
+                                id.clone(),
+                                services()
+                                    .rooms
+                                    .state_cache
+                                    .room_joined_count(&id)
+                                    .ok()
+                                    .flatten()
+                                    .unwrap_or(0),
+                                services()
+                                    .rooms
+                                    .state_accessor
+                                    .get_name(&id)
+                                    .ok()
+                                    .flatten()
+                                    .unwrap_or(id.to_string()),
+                            )
+                        })
                         .collect::<Vec<_>>();
                     rooms.sort_by_key(|r| r.1);
                     rooms.reverse();
 
-                    let rooms: Vec<_> = rooms.into_iter()
+                    let rooms: Vec<_> = rooms
+                        .into_iter()
                         .skip(page.saturating_sub(1) * PAGE_SIZE)
                         .take(PAGE_SIZE)
                         .collect();
-                    
+
                     if rooms.is_empty() {
                         return Ok(RoomMessageEventContent::text_plain("No more rooms."));
                     };
-                    
+
                     let output_plain = format!(
                         "Rooms:\n{}",
                         rooms
                             .iter()
-                            .map(|(id, members, name)| format!("{id}\tMembers: {members}\tName: {name}"))
+                            .map(|(id, members, name)| format!(
+                                "{id}\tMembers: {members}\tName: {name}"
+                            ))
                             .collect::<Vec<_>>()
                             .join("\n")
                     );
@@ -810,18 +845,35 @@ impl Service {
                     RoomMessageEventContent::text_html(output_plain, output_html)
                 }
                 // TODO: clean up and deduplicate code
-                RoomCommand::Alias(command) => {
-                    match command {
-                        RoomAliasCommand::Set { ref room_alias_localpart, .. } | RoomAliasCommand::Remove { ref room_alias_localpart } | RoomAliasCommand::Which { ref room_alias_localpart } => {
-                            let room_alias_str = format!("#{}:{}", room_alias_localpart, services().globals.server_name());
-                            let room_alias = match RoomAliasId::parse_box(room_alias_str) {
-                                Ok(alias) => alias,
-                                Err(err) => return Ok(RoomMessageEventContent::text_plain(format!("Failed to parse alias: {}", err))),
-                            };
+                RoomCommand::Alias(command) => match command {
+                    RoomAliasCommand::Set {
+                        ref room_alias_localpart,
+                        ..
+                    }
+                    | RoomAliasCommand::Remove {
+                        ref room_alias_localpart,
+                    }
+                    | RoomAliasCommand::Which {
+                        ref room_alias_localpart,
+                    } => {
+                        let room_alias_str = format!(
+                            "#{}:{}",
+                            room_alias_localpart,
+                            services().globals.server_name()
+                        );
+                        let room_alias = match RoomAliasId::parse_box(room_alias_str) {
+                            Ok(alias) => alias,
+                            Err(err) => {
+                                return Ok(RoomMessageEventContent::text_plain(format!(
+                                    "Failed to parse alias: {}",
+                                    err
+                                )))
+                            }
+                        };
 
-                            match command {
-                                RoomAliasCommand::Set { force, room_id, .. } => {
-                                    match (force, services().rooms.alias.resolve_local_alias(&room_alias)) {
+                        match command {
+                            RoomAliasCommand::Set { force, room_id, .. } => {
+                                match (force, services().rooms.alias.resolve_local_alias(&room_alias)) {
                                         (true, Ok(Some(id))) => match services().rooms.alias.set_alias(&room_alias, &room_id) {
                                             Ok(()) => RoomMessageEventContent::text_plain(format!("Successfully overwrote alias (formerly {})", id)),
                                             Err(err) => RoomMessageEventContent::text_plain(format!("Failed to remove alias: {}", err)),
@@ -834,107 +886,186 @@ impl Service {
                                             Err(err) => RoomMessageEventContent::text_plain(format!("Failed to remove alias: {}", err)),
                                         }
                                         (_, Err(err)) => RoomMessageEventContent::text_plain(format!("Unable to lookup alias: {}", err)),
-                                    }                                    
-                                },
-                                RoomAliasCommand::Remove { .. } => {
-                                    match services().rooms.alias.resolve_local_alias(&room_alias) {
-                                        Ok(Some(id)) => match services().rooms.alias.remove_alias(&room_alias) {
-                                            Ok(()) => RoomMessageEventContent::text_plain(format!("Removed alias from {}", id)),
-                                            Err(err) => RoomMessageEventContent::text_plain(format!("Failed to remove alias: {}", err)),
+                                    }
+                            }
+                            RoomAliasCommand::Remove { .. } => {
+                                match services().rooms.alias.resolve_local_alias(&room_alias) {
+                                    Ok(Some(id)) => {
+                                        match services().rooms.alias.remove_alias(&room_alias) {
+                                            Ok(()) => RoomMessageEventContent::text_plain(format!(
+                                                "Removed alias from {}",
+                                                id
+                                            )),
+                                            Err(err) => RoomMessageEventContent::text_plain(
+                                                format!("Failed to remove alias: {}", err),
+                                            ),
                                         }
-                                        Ok(None) => RoomMessageEventContent::text_plain("Alias isn't in use."),
-                                        Err(err) => RoomMessageEventContent::text_plain(format!("Unable to lookup alias: {}", err)),
                                     }
-                                },
-                                RoomAliasCommand::Which { .. } => {
-                                    match services().rooms.alias.resolve_local_alias(&room_alias) {
-                                        Ok(Some(id)) => RoomMessageEventContent::text_plain(format!("Alias resolves to {}", id)),
-                                        Ok(None) => RoomMessageEventContent::text_plain("Alias isn't in use."),
-                                        Err(err) => RoomMessageEventContent::text_plain(&format!("Unable to lookup alias: {}", err)),
+                                    Ok(None) => {
+                                        RoomMessageEventContent::text_plain("Alias isn't in use.")
                                     }
-                                },
-                                RoomAliasCommand::List { .. } => unreachable!(),
-                            }
-                        }
-                        RoomAliasCommand::List { room_id } => match room_id {
-                            Some(room_id) => {
-                                let aliases: Result<Vec<_>, _> = services().rooms.alias.local_aliases_for_room(&room_id).collect();
-                                match aliases {
-                                    Ok(aliases) => {
-                                        let plain_list: String = aliases.iter()
-                                            .map(|alias| format!("- {}\n", alias))
-                                            .collect();
-                                        
-                                        let html_list: String = aliases.iter()
-                                            .map(|alias| format!("<li>{}</li>\n", escape_html(&alias.to_string())))
-                                            .collect();
-                                        
-                                        let plain = format!("Aliases for {}:\n{}", room_id, plain_list);
-                                        let html = format!("Aliases for {}:\n<ul>{}</ul>", room_id, html_list);
-                                        RoomMessageEventContent::text_html(plain, html)
-                                    },
-                                    Err(err) => RoomMessageEventContent::text_plain(&format!("Unable to list aliases: {}", err)),
+                                    Err(err) => RoomMessageEventContent::text_plain(format!(
+                                        "Unable to lookup alias: {}",
+                                        err
+                                    )),
                                 }
                             }
-                            None => {
-                                let aliases: Result<Vec<_>, _> = services().rooms.alias.all_local_aliases().collect();
-                                match aliases {
-                                    Ok(aliases) => {
-                                        let server_name = services().globals.server_name();
-                                        let plain_list: String = aliases.iter()
-                                            .map(|(id, alias)| format!("- #{}:{} -> {}\n", alias, server_name, id))
-                                            .collect();
-                                        
-                                        let html_list: String = aliases.iter()
-                                            .map(|(id, alias)| format!("<li>#{}:{} -> {}</li>\n", escape_html(&alias.to_string()), server_name, escape_html(&id.to_string())))
-                                            .collect();
-                                        
-                                        let plain = format!("Aliases:\n{}", plain_list);
-                                        let html = format!("Aliases:\n<ul>{}</ul>", html_list);
-                                        RoomMessageEventContent::text_html(plain, html)
-                                    },
-                                    Err(err) => RoomMessageEventContent::text_plain(&format!("Unable to list aliases: {}", err)),
+                            RoomAliasCommand::Which { .. } => {
+                                match services().rooms.alias.resolve_local_alias(&room_alias) {
+                                    Ok(Some(id)) => RoomMessageEventContent::text_plain(format!(
+                                        "Alias resolves to {}",
+                                        id
+                                    )),
+                                    Ok(None) => {
+                                        RoomMessageEventContent::text_plain("Alias isn't in use.")
+                                    }
+                                    Err(err) => RoomMessageEventContent::text_plain(&format!(
+                                        "Unable to lookup alias: {}",
+                                        err
+                                    )),
                                 }
                             }
+                            RoomAliasCommand::List { .. } => unreachable!(),
                         }
                     }
-                }
+                    RoomAliasCommand::List { room_id } => match room_id {
+                        Some(room_id) => {
+                            let aliases: Result<Vec<_>, _> = services()
+                                .rooms
+                                .alias
+                                .local_aliases_for_room(&room_id)
+                                .collect();
+                            match aliases {
+                                Ok(aliases) => {
+                                    let plain_list: String = aliases
+                                        .iter()
+                                        .map(|alias| format!("- {}\n", alias))
+                                        .collect();
+
+                                    let html_list: String = aliases
+                                        .iter()
+                                        .map(|alias| {
+                                            format!(
+                                                "<li>{}</li>\n",
+                                                escape_html(&alias.to_string())
+                                            )
+                                        })
+                                        .collect();
+
+                                    let plain = format!("Aliases for {}:\n{}", room_id, plain_list);
+                                    let html =
+                                        format!("Aliases for {}:\n<ul>{}</ul>", room_id, html_list);
+                                    RoomMessageEventContent::text_html(plain, html)
+                                }
+                                Err(err) => RoomMessageEventContent::text_plain(&format!(
+                                    "Unable to list aliases: {}",
+                                    err
+                                )),
+                            }
+                        }
+                        None => {
+                            let aliases: Result<Vec<_>, _> =
+                                services().rooms.alias.all_local_aliases().collect();
+                            match aliases {
+                                Ok(aliases) => {
+                                    let server_name = services().globals.server_name();
+                                    let plain_list: String = aliases
+                                        .iter()
+                                        .map(|(id, alias)| {
+                                            format!("- #{}:{} -> {}\n", alias, server_name, id)
+                                        })
+                                        .collect();
+
+                                    let html_list: String = aliases
+                                        .iter()
+                                        .map(|(id, alias)| {
+                                            format!(
+                                                "<li>#{}:{} -> {}</li>\n",
+                                                escape_html(&alias.to_string()),
+                                                server_name,
+                                                escape_html(&id.to_string())
+                                            )
+                                        })
+                                        .collect();
+
+                                    let plain = format!("Aliases:\n{}", plain_list);
+                                    let html = format!("Aliases:\n<ul>{}</ul>", html_list);
+                                    RoomMessageEventContent::text_html(plain, html)
+                                }
+                                Err(err) => RoomMessageEventContent::text_plain(&format!(
+                                    "Unable to list aliases: {}",
+                                    err
+                                )),
+                            }
+                        }
+                    },
+                },
                 RoomCommand::Directory(command) => match command {
-                    RoomDirectoryCommand::Publish { room_id } => match services().rooms.directory.set_public(&room_id) {
-                        Ok(()) => RoomMessageEventContent::text_plain("Room published"),
-                        Err(err) => RoomMessageEventContent::text_plain(&format!("Unable to update room: {}", err)),
+                    RoomDirectoryCommand::Publish { room_id } => {
+                        match services().rooms.directory.set_public(&room_id) {
+                            Ok(()) => RoomMessageEventContent::text_plain("Room published"),
+                            Err(err) => RoomMessageEventContent::text_plain(&format!(
+                                "Unable to update room: {}",
+                                err
+                            )),
+                        }
                     }
-                    RoomDirectoryCommand::Unpublish { room_id } => match services().rooms.directory.set_not_public(&room_id) {
-                        Ok(()) => RoomMessageEventContent::text_plain("Room unpublished"),
-                        Err(err) => RoomMessageEventContent::text_plain(&format!("Unable to update room: {}", err)),
+                    RoomDirectoryCommand::Unpublish { room_id } => {
+                        match services().rooms.directory.set_not_public(&room_id) {
+                            Ok(()) => RoomMessageEventContent::text_plain("Room unpublished"),
+                            Err(err) => RoomMessageEventContent::text_plain(&format!(
+                                "Unable to update room: {}",
+                                err
+                            )),
+                        }
                     }
                     RoomDirectoryCommand::List { page } => {
                         let page = page.unwrap_or(1);
-                        let mut rooms = services().rooms.directory.public_rooms()
+                        let mut rooms = services()
+                            .rooms
+                            .directory
+                            .public_rooms()
                             .filter_map(|r| r.ok())
-                            .map(|id| (
-                                id.clone(),
-                                services().rooms.state_cache.room_joined_count(&id).ok().flatten().unwrap_or(0),
-                                services().rooms.state_accessor.get_name(&id).ok().flatten().unwrap_or(id.to_string()),
-                            ))
+                            .map(|id| {
+                                (
+                                    id.clone(),
+                                    services()
+                                        .rooms
+                                        .state_cache
+                                        .room_joined_count(&id)
+                                        .ok()
+                                        .flatten()
+                                        .unwrap_or(0),
+                                    services()
+                                        .rooms
+                                        .state_accessor
+                                        .get_name(&id)
+                                        .ok()
+                                        .flatten()
+                                        .unwrap_or(id.to_string()),
+                                )
+                            })
                             .collect::<Vec<_>>();
                         rooms.sort_by_key(|r| r.1);
                         rooms.reverse();
 
-                        let rooms: Vec<_> = rooms.into_iter()
+                        let rooms: Vec<_> = rooms
+                            .into_iter()
                             .skip(page.saturating_sub(1) * PAGE_SIZE)
                             .take(PAGE_SIZE)
                             .collect();
-                        
+
                         if rooms.is_empty() {
                             return Ok(RoomMessageEventContent::text_plain("No more rooms."));
                         };
-                    
+
                         let output_plain = format!(
                             "Rooms:\n{}",
                             rooms
                                 .iter()
-                                .map(|(id, members, name)| format!("{id}\tMembers: {members}\tName: {name}"))
+                                .map(|(id, members, name)| format!(
+                                    "{id}\tMembers: {members}\tName: {name}"
+                                ))
                                 .collect::<Vec<_>>()
                                 .join("\n")
                         );
@@ -952,8 +1083,8 @@ impl Service {
                         );
                         RoomMessageEventContent::text_html(output_plain, output_html)
                     }
-                }
-            }
+                },
+            },
             AdminCommand::Federation(command) => match command {
                 FederationCommand::DisableRoom { room_id } => {
                     services().rooms.metadata.disable_room(&room_id, true)?;
@@ -982,9 +1113,11 @@ impl Service {
                         );
                     }
                     RoomMessageEventContent::text_plain(&msg)
-                },
+                }
                 FederationCommand::SignJson => {
-                    if body.len() > 2 && body[0].trim().starts_with("```") && body.last().unwrap().trim() == "```"
+                    if body.len() > 2
+                        && body[0].trim().starts_with("```")
+                        && body.last().unwrap().trim() == "```"
                     {
                         let string = body[1..body.len() - 1].join("\n");
                         match serde_json::from_str(&string) {
@@ -999,16 +1132,20 @@ impl Service {
                                     .expect("canonical json is valid json");
                                 RoomMessageEventContent::text_plain(json_text)
                             }
-                            Err(e) => RoomMessageEventContent::text_plain(format!("Invalid json: {e}")),
+                            Err(e) => {
+                                RoomMessageEventContent::text_plain(format!("Invalid json: {e}"))
+                            }
                         }
                     } else {
                         RoomMessageEventContent::text_plain(
                             "Expected code block in command body. Add --help for details.",
                         )
                     }
-                },
+                }
                 FederationCommand::VerifyJson => {
-                    if body.len() > 2 && body[0].trim().starts_with("```") && body.last().unwrap().trim() == "```"
+                    if body.len() > 2
+                        && body[0].trim().starts_with("```")
+                        && body.last().unwrap().trim() == "```"
                     {
                         let string = body[1..body.len() - 1].join("\n");
                         match serde_json::from_str(&string) {
@@ -1023,26 +1160,30 @@ impl Service {
 
                                 let pub_key_map = pub_key_map.read().unwrap();
                                 match ruma::signatures::verify_json(&pub_key_map, &value) {
-                                    Ok(_) => RoomMessageEventContent::text_plain("Signature correct"),
+                                    Ok(_) => {
+                                        RoomMessageEventContent::text_plain("Signature correct")
+                                    }
                                     Err(e) => RoomMessageEventContent::text_plain(format!(
                                         "Signature verification failed: {e}"
                                     )),
                                 }
                             }
-                            Err(e) => RoomMessageEventContent::text_plain(format!("Invalid json: {e}")),
+                            Err(e) => {
+                                RoomMessageEventContent::text_plain(format!("Invalid json: {e}"))
+                            }
                         }
                     } else {
                         RoomMessageEventContent::text_plain(
                             "Expected code block in command body. Add --help for details.",
                         )
                     }
-                },
-            }
+                }
+            },
             AdminCommand::Server(command) => match command {
                 ServerCommand::ShowConfig => {
                     // Construct and send the response
                     RoomMessageEventContent::text_plain(format!("{}", services().globals.config))
-                },
+                }
                 ServerCommand::MemoryUsage => {
                     let response1 = services().memory_usage();
                     let response2 = services().globals.db.memory_usage();
@@ -1050,18 +1191,18 @@ impl Service {
                     RoomMessageEventContent::text_plain(format!(
                         "Services:\n{response1}\n\nDatabase:\n{response2}"
                     ))
-                },
+                }
                 ServerCommand::ClearDatabaseCaches { amount } => {
                     services().globals.db.clear_caches(amount);
 
                     RoomMessageEventContent::text_plain("Done.")
-                },
+                }
                 ServerCommand::ClearServiceCaches { amount } => {
                     services().clear_caches(amount);
 
                     RoomMessageEventContent::text_plain("Done.")
-                },
-            }
+                }
+            },
             AdminCommand::Debug(command) => match command {
                 DebugCommand::GetAuthChain { event_id } => {
                     let event_id = Arc::<EventId>::from(event_id);
@@ -1088,9 +1229,11 @@ impl Service {
                     } else {
                         RoomMessageEventContent::text_plain("Event not found.")
                     }
-                },
+                }
                 DebugCommand::ParsePdu => {
-                    if body.len() > 2 && body[0].trim().starts_with("```") && body.last().unwrap().trim() == "```"
+                    if body.len() > 2
+                        && body[0].trim().starts_with("```")
+                        && body.last().unwrap().trim() == "```"
                     {
                         let string = body[1..body.len() - 1].join("\n");
                         match serde_json::from_str(&string) {
@@ -1102,9 +1245,9 @@ impl Service {
                                         match serde_json::from_value::<PduEvent>(
                                             serde_json::to_value(value).expect("value is json"),
                                         ) {
-                                            Ok(pdu) => RoomMessageEventContent::text_plain(format!(
-                                                "EventId: {event_id:?}\n{pdu:#?}"
-                                            )),
+                                            Ok(pdu) => RoomMessageEventContent::text_plain(
+                                                format!("EventId: {event_id:?}\n{pdu:#?}"),
+                                            ),
                                             Err(e) => RoomMessageEventContent::text_plain(format!(
                                                 "EventId: {event_id:?}\nCould not parse event: {e}"
                                             )),
@@ -1122,7 +1265,7 @@ impl Service {
                     } else {
                         RoomMessageEventContent::text_plain("Expected code block in command body.")
                     }
-                },
+                }
                 DebugCommand::GetPdu { event_id } => {
                     let mut outlier = false;
                     let mut pdu_json = services()
@@ -1160,8 +1303,8 @@ impl Service {
                         }
                         None => RoomMessageEventContent::text_plain("PDU not found."),
                     }
-                },
-            }
+                }
+            },
         };
 
         Ok(reply_message_content)
@@ -1567,7 +1710,9 @@ impl Service {
 }
 
 fn escape_html(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 #[cfg(test)]
