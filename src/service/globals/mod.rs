@@ -1,5 +1,6 @@
 mod data;
 pub use data::Data;
+use regex::RegexSet;
 use ruma::{
     serde::Base64, OwnedDeviceId, OwnedEventId, OwnedRoomId, OwnedServerName,
     OwnedServerSigningKeyId, OwnedUserId,
@@ -350,6 +351,14 @@ impl Service {
 
     pub fn emergency_password(&self) -> &Option<String> {
         &self.config.emergency_password
+    }
+
+    pub fn forbidden_alias_names(&self) -> &RegexSet {
+        &self.config.forbidden_alias_names
+    }
+
+    pub fn forbidden_usernames(&self) -> &RegexSet {
+        &self.config.forbidden_usernames
     }
 
     pub fn supported_room_versions(&self) -> Vec<RoomVersionId> {
