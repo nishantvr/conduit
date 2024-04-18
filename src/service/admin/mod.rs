@@ -184,7 +184,6 @@ enum AdminCommand {
 #[derive(Debug)]
 pub enum AdminRoomEvent {
     ProcessMessage(String, ruma::OwnedEventId),
-    SendMessage(RoomMessageEventContent),
 }
 
 pub struct Service {
@@ -221,7 +220,6 @@ impl Service {
                 tokio::select! {
                     Some(event) = receiver.recv() => {
                         let message_content = match event {
-                            AdminRoomEvent::SendMessage(content) => Some(content),
                             AdminRoomEvent::ProcessMessage(room_message, event_id) => self.process_admin_message(room_message, &event_id).await
                         };
                         if let Some(message_content) = message_content {
@@ -266,12 +264,6 @@ impl Service {
                 room_message,
                 event_id.into(),
             ))
-            .unwrap();
-    }
-
-    pub fn send_message(&self, message_content: RoomMessageEventContent) {
-        self.sender
-            .send(AdminRoomEvent::SendMessage(message_content))
             .unwrap();
     }
 
@@ -322,15 +314,8 @@ impl Service {
 
     /// Send the message content and return it's result
     ///
-    /// Note: This is different from send_message, as it sends the message
-    /// and returns the sending result, unlike [`send_message`], which will send
-    /// the message via [`handler`] and ignore the sending result.
-    ///
     /// Note: Will return Ok(None) if there is no admin room
-    ///
-    /// [`send_message`]: Self::send_message()
-    /// [`handler`]: Self::handler()
-    pub async fn send_message_with_result(
+    pub async fn send_message(
         &self,
         message_content: &RoomMessageEventContent,
     ) -> Result<Option<Arc<EventId>>> {
@@ -715,7 +700,7 @@ impl Service {
                     // need it's event id to delete it after 60s
                     let Some(sended_message_event_id) = services()
                         .admin
-                        .send_message_with_result(&RoomMessageEventContent::text_plain(format!(
+                        .send_message(&RoomMessageEventContent::text_plain(format!(
                             "Successfully reset the password for user {user_id}: {new_password} (This message will be deleted after 60s)"
                         )))
                         .await?
@@ -816,7 +801,7 @@ impl Service {
                 // need it's event id to delete it after 60s
                 let Some(sended_message_event_id) = services()
                     .admin
-                    .send_message_with_result(&RoomMessageEventContent::text_plain(format!(
+                    .send_message(&RoomMessageEventContent::text_plain(format!(
                         "Created user with user_id: {user_id} and password: {password} (This message will be deleted after 60s)"
                     )))
                     .await?

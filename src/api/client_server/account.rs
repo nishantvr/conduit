@@ -249,11 +249,15 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
 
     info!("New user {} registered on this server.", user_id);
     if !body.from_appservice && !is_guest {
-        services()
+        if let Err(err) = services()
             .admin
-            .send_message(RoomMessageEventContent::notice_plain(format!(
+            .send_message(&RoomMessageEventContent::notice_plain(format!(
                 "New user {user_id} registered on this server."
-            )));
+            )))
+            .await
+        {
+            tracing::error!("Failed to send a message to admin room: {err}");
+        }
     }
 
     // If this is the first real user, grant them admin privileges
@@ -351,11 +355,15 @@ pub async fn change_password_route(
     }
 
     info!("User {} changed their password.", sender_user);
-    services()
+    if let Err(err) = services()
         .admin
-        .send_message(RoomMessageEventContent::notice_plain(format!(
+        .send_message(&RoomMessageEventContent::notice_plain(format!(
             "User {sender_user} changed their password."
-        )));
+        )))
+        .await
+    {
+        tracing::error!("Failed to send a message to admin room: {err}");
+    }
 
     Ok(change_password::v3::Response {})
 }
@@ -428,11 +436,15 @@ pub async fn deactivate_route(
     services().users.deactivate_account(sender_user)?;
 
     info!("User {} deactivated their account.", sender_user);
-    services()
+    if let Err(err) = services()
         .admin
-        .send_message(RoomMessageEventContent::notice_plain(format!(
+        .send_message(&RoomMessageEventContent::notice_plain(format!(
             "User {sender_user} deactivated their account."
-        )));
+        )))
+        .await
+    {
+        tracing::error!("Failed to send a message to admin room: {err}");
+    }
 
     Ok(deactivate::v3::Response {
         id_server_unbind_result: ThirdPartyIdRemovalStatus::NoSupport,
