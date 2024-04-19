@@ -48,25 +48,20 @@ async fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     };
 
-    eprintln!("error: {e}");
+    eprintln!("error: {}", error::Chain(&e));
 
     ExitCode::FAILURE
 }
 
 /// Fallible entrypoint
-async fn try_main() -> Result<(), Box<dyn std::error::Error>> {
+async fn try_main() -> Result<(), error::CliError> {
+    use error::CliError as Error;
+
     clap::parse();
 
     // Initialize config
     let raw_config = Figment::new()
-        .merge(
-            Toml::file(Env::var("CONDUIT_CONFIG").ok_or(
-                "the `CONDUIT_CONFIG` environment variable must either be set to a \
-                    configuration file path or set to the empty string to force configuration \
-                    through environment variables",
-            )?)
-            .nested(),
-        )
+        .merge(Toml::file(Env::var("CONDUIT_CONFIG").ok_or(Error::ConfigPathUnset)?).nested())
         .merge(Env::prefixed("CONDUIT_").global());
 
     let config = raw_config.extract::<Config>()?;
@@ -116,11 +111,13 @@ async fn try_main() -> Result<(), Box<dyn std::error::Error>> {
     maximize_fd_limit().expect("should be able to increase the soft limit to the hard limit");
 
     info!("Loading database");
-    KeyValueDatabase::load_or_create(config).await?;
+    KeyValueDatabase::load_or_create(config)
+        .await
+        .map_err(Error::DatabaseError)?;
     let config = &services().globals.config;
 
     info!("Starting server");
-    run_server().await?;
+    run_server().await.map_err(Error::Serve)?;
 
     if config.allow_jaeger {
         opentelemetry::global::shutdown_tracer_provider();
