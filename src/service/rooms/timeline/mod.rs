@@ -499,7 +499,7 @@ impl Service {
 
                     if let Some(admin_room) = services().admin.get_admin_room()? {
                         if to_conduit && !from_conduit && admin_room == pdu.room_id {
-                            services().admin.process_message(body);
+                            services().admin.process_message(body, &pdu.event_id);
                         }
                     }
                 }

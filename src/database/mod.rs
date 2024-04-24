@@ -972,7 +972,11 @@ impl KeyValueDatabase {
             Ok(pwd_set) => {
                 if pwd_set {
                     warn!("The Conduit account emergency password is set! Please unset it as soon as you finish admin account recovery!");
-                    services().admin.send_message(RoomMessageEventContent::text_plain("The Conduit account emergency password is set! Please unset it as soon as you finish admin account recovery!"));
+                    if let Err(err) = services().admin.send_message(
+                        &RoomMessageEventContent::text_plain("The Conduit account emergency password is set! Please unset it as soon as you finish admin account recovery!")
+                    ).await {
+                        tracing::error!("Failed to send a message to admin room: {err}");
+                    };
                 }
             }
             Err(e) => {
@@ -1043,12 +1047,14 @@ impl KeyValueDatabase {
             last_update_id = last_update_id.max(update.id);
             if update.id > services().globals.last_check_for_updates_id()? {
                 println!("{}", update.message);
-                services()
+                if let Err(err) = services()
                     .admin
-                    .send_message(RoomMessageEventContent::text_plain(format!(
+                    .send_message(&RoomMessageEventContent::text_plain(format!(
                     "@room: The following is a message from the Conduit developers. It was sent on '{}':\n\n{}",
                     update.date, update.message
-                )))
+                ))).await {
+                    tracing::error!("Failed to send a message to admin room: {err}");
+                }
             }
         }
         services()

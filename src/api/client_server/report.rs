@@ -38,8 +38,8 @@ pub async fn report_event_route(
         ));
     };
 
-    services().admin
-        .send_message(message::RoomMessageEventContent::text_html(
+    if let Err(err) = services().admin
+        .send_message(&message::RoomMessageEventContent::text_html(
             format!(
                 "Report received from: {}\n\n\
                 Event ID: {:?}\n\
@@ -63,7 +63,9 @@ pub async fn report_event_route(
                 body.score,
                 HtmlEscape(body.reason.as_deref().unwrap_or(""))
             ),
-        ));
+        )).await {
+            tracing::error!("Failed to send a message to admin room: {err}");
+        }
 
     Ok(report_content::v3::Response {})
 }
