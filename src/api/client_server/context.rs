@@ -109,6 +109,38 @@ pub async fn get_context_route(
     let events_before: Vec<_> = events_before
         .into_iter()
         .map(|(_, pdu)| pdu.to_room_event())
+        .filter(|event| {
+            if let Some(types) = &body.filter.types {
+                types
+                    .iter()
+                    .find(|t| {
+                        t == &&event
+                            .get_field::<String>("type")
+                            .expect("events should deserialize")
+                            .expect("events should have a type")
+                    })
+                    .is_some()
+            } else {
+                true
+            }
+        })
+        .filter(|event| {
+            if !body.filter.not_types.is_empty() {
+                body
+                    .filter
+                    .not_types
+                    .iter()
+                    .find(|t| {
+                        t == &&event
+                            .get_field::<String>("type")
+                            .expect("events should deserialize")
+                            .expect("events should have a type")
+                    })
+                    .is_none()
+            } else {
+                true
+            }
+        })
         .collect();
 
     let events_after: Vec<_> = services()
