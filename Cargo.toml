@@ -78,6 +78,9 @@ ring = "0.17.7"
 hickory-resolver = "0.24"
 # Used to find matching events for appservices
 regex = "1.8.1"
+# Used to load forbidden room/user regex from config
+serde_regex = "1.1.0"
+itertools = "0.12.0"
 # jwt jsonwebtokens
 jsonwebtoken = "9.2.0"
 # Performance measurements

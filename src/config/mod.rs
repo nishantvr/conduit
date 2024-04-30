@@ -1,3 +1,6 @@
+use itertools::Itertools;
+use regex::RegexSet;
+
 use std::{
     collections::BTreeMap,
     fmt,
@@ -83,6 +86,14 @@ pub struct Config {
 
     #[serde(flatten)]
     pub catchall: BTreeMap<String, IgnoredAny>,
+
+    #[serde(default = "RegexSet::empty")]
+    #[serde(with = "serde_regex")]
+    pub forbidden_alias_names: RegexSet,
+
+    #[serde(default = "RegexSet::empty")]
+    #[serde(with = "serde_regex")]
+    pub forbidden_usernames: RegexSet,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -193,6 +204,12 @@ impl fmt::Display for Config {
                     lst.push(uri);
                 }
                 &lst.join(", ")
+            }),
+            ("Forbidden usernames", {
+                &self.forbidden_usernames.patterns().iter().join(", ")
+            }),
+            ("Forbidden room names", {
+                &self.forbidden_alias_names.patterns().iter().join(", ")
             }),
         ];
 

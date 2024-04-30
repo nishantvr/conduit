@@ -81,6 +81,16 @@ pub async fn create_room_route(
         body.room_alias_name
             .as_ref()
             .map_or(Ok(None), |localpart| {
+                if services()
+                    .globals
+                    .forbidden_alias_names()
+                    .is_match(localpart)
+                {
+                    return Err(Error::BadRequest(
+                        ErrorKind::Unknown,
+                        "Room alias is forbidden.",
+                    ));
+                }
                 // TODO: Check for invalid characters and maximum length
                 let alias = RoomAliasId::parse(format!(
                     "#{}:{}",
