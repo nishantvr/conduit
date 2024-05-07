@@ -5,7 +5,7 @@ use crate::{
 
 use ruma::{
     api::client::{
-        filter::{FilterDefinition, LazyLoadOptions},
+        filter::{FilterDefinition, LazyLoadOptions, RoomFilter},
         sync::sync_events::{
             self,
             v3::{
@@ -19,7 +19,7 @@ use ruma::{
     },
     events::{
         room::member::{MembershipState, RoomMemberEventContent},
-        StateEventType, TimelineEventType,
+        RoomAccountDataEventType, StateEventType, TimelineEventType,
     },
     serde::Raw,
     uint, DeviceId, EventId, JsOption, OwnedDeviceId, OwnedUserId, RoomId, UInt, UserId,
@@ -194,6 +194,8 @@ async fn sync_helper(
             .unwrap_or_default(),
     };
 
+    let event_fields = filter.event_fields.as_ref().map(Vec::as_slice);
+
     let (lazy_load_enabled, lazy_load_send_redundant) = match filter.room.state.lazy_load_options {
         LazyLoadOptions::Enabled {
             include_redundant_members: redundant,
@@ -241,6 +243,8 @@ async fn sync_helper(
             next_batchcount,
             lazy_load_enabled,
             lazy_load_send_redundant,
+            &filter.room,
+            event_fields,
             full_state,
             &mut device_list_updates,
             &mut left_encrypted_users,
@@ -289,11 +293,14 @@ async fn sync_helper(
     }
 
     let mut left_rooms = BTreeMap::new();
-    let all_left_rooms: Vec<_> = services()
-        .rooms
-        .state_cache
-        .rooms_left(&sender_user)
-        .collect();
+    let all_left_rooms = match filter.room.include_leave {
+        false => Vec::with_capacity(0),
+        true => services()
+            .rooms
+            .state_cache
+            .rooms_left(&sender_user)
+            .collect(),
+    };
     for result in all_left_rooms {
         let (room_id, _) = result?;
 
@@ -606,6 +613,8 @@ async fn load_joined_room(
     next_batchcount: PduCount,
     lazy_load_enabled: bool,
     lazy_load_send_redundant: bool,
+    filter: &RoomFilter,
+    event_fields: &[String],
     full_state: bool,
     device_list_updates: &mut HashSet<OwnedUserId>,
     left_encrypted_users: &mut HashSet<OwnedUserId>,
@@ -1123,11 +1132,34 @@ async fn load_joined_room(
                 .account_data
                 .changes_since(Some(room_id), sender_user, since)?
                 .into_iter()
-                .filter_map(|(_, v)| {
+                // TODO: contains_url
+                .filter_map(|(et, v)| {
+                    let et = et.to_string();
+
+                    let (not_types, types) = (
+                        &filter.account_data.not_types,
+                        filter.account_data.types.as_ref(),
+                    );
+
+                    if not_types.contains(&et)
+                        || types.map(|v| !v.contains(&et)).unwrap_or_default()
+                    {
+                        return None;
+                    }
+
                     serde_json::from_str(v.json().get())
                         .map_err(|_| Error::bad_database("Invalid account event in database."))
                         .ok()
                 })
+                .take(
+                    filter
+                        .account_data
+                        .limit
+                        .map(TryInto::try_into)
+                        .map(Result::ok)
+                        .flatten()
+                        .unwrap_or(usize::MAX),
+                )
                 .collect(),
         },
         summary: RoomSummary {
