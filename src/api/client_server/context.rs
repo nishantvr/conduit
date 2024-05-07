@@ -194,10 +194,10 @@ pub async fn get_context_route(
         .map(|(count, _)| count.stringify())
         .unwrap_or_else(|| base_token.stringify());
 
-    let events_after: Vec<_> = events_after
+    let events_after = events_after
         .into_iter()
-        .map(|(_, pdu)| pdu.to_room_event())
-        .collect();
+        .map(|(_, pdu)| pdu.to_room_event());
+        // .collect();
 
     let mut state = Vec::new();
 
