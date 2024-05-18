@@ -10,9 +10,11 @@ build-dir = "public"
 create-missing = true
 
 [output.html]
-git-repository-url = "https://gitlab.com/famedly/conduit"
 edit-url-template = "https://gitlab.com/famedly/conduit/-/edit/next/{path}"
 git-repository-icon = "fa-git-square"
+default-theme="light"
+preferred-dark-theme="light"
+additional-css = ["theme/overrides.css"]
 
 [output.html.search]
 limit-results = 15
