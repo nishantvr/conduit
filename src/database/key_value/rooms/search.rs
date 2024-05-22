@@ -7,10 +7,17 @@ use crate::{database::KeyValueDatabase, service, services, utils, Result};
 
 impl service::rooms::search::Data for KeyValueDatabase {
     fn index_pdu<'a>(&self, shortroomid: u64, pdu_id: &[u8], message_body: &str) -> Result<()> {
+        let mut contains_url = false;
+
         let mut token_batch = message_body
             .split_terminator(|c: char| !c.is_alphanumeric())
             .filter(|s| !s.is_empty())
-            .filter(|word| word.len() <= 50)
+            .filter(|word| {
+                contains_url =
+                    contains_url || (word.starts_with("http") && Url::from_str(word).is_ok());
+
+                word.len() <= 50
+            })
             .map(str::to_lowercase)
             .map(|word| {
                 let mut key = shortroomid.to_be_bytes().to_vec();
@@ -22,18 +29,15 @@ impl service::rooms::search::Data for KeyValueDatabase {
 
         self.tokenids.insert_batch(&mut token_batch)?;
 
-        let mut url_batch = message_body
-            .split_terminator(|c: char| !c.is_whitespace())
-            .filter(|word| Url::from_str(word).is_ok())
-            .map(|url| {
-                let mut key = shortroomid.to_be_bytes().to_vec();
-                key.extend_from_slice(url.as_bytes());
-                key.push(0xff);
-                key.extend_from_slice(pdu_id); // TODO: currently we save the room id a second time here
-                (key, Vec::new())
-            });
+        if contains_url {
+            let mut key = shortroomid.to_be_bytes().to_vec();
+            key.push(0xff);
+            key.extend_from_slice(pdu_id);
 
-        self.urltokenids.insert_batch(&mut url_batch)
+            self.urltokenids.insert(&key, <&[u8]>::default())?;
+        }
+
+        Ok(())
     }
 
     fn search_pdus<'a>(
@@ -79,5 +83,17 @@ impl service::rooms::search::Data for KeyValueDatabase {
         };
 
         Ok(Some((Box::new(common_elements), words)))
+    }
+
+    fn contains_url<'a>(&'a self, room_id: &RoomId, pdu_id: &[u8]) -> Result<bool> {
+        let prefix = services()
+            .rooms
+            .short
+            .get_shortroomid(room_id)?
+            .expect("room exists")
+            .to_be_bytes()
+            .to_vec();
+
+        todo!()
     }
 }
