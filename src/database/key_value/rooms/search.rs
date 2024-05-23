@@ -34,7 +34,7 @@ impl service::rooms::search::Data for KeyValueDatabase {
             key.push(0xff);
             key.extend_from_slice(pdu_id);
 
-            self.urltokenids.insert(&key, <&[u8]>::default())?;
+            self.urltokenids.insert(&key, Default::default())?;
         }
 
         Ok(())
@@ -85,15 +85,17 @@ impl service::rooms::search::Data for KeyValueDatabase {
         Ok(Some((Box::new(common_elements), words)))
     }
 
-    fn contains_url<'a>(&'a self, room_id: &RoomId, pdu_id: &[u8]) -> Result<bool> {
+    fn contains_url(&self, room_id: &RoomId, pdu_id: &[u8]) -> Result<bool> {
         let prefix = services()
             .rooms
             .short
             .get_shortroomid(room_id)?
-            .expect("room exists")
-            .to_be_bytes()
-            .to_vec();
+            .expect("room exists");
 
-        todo!()
+        let mut key = prefix.to_be_bytes().to_vec();
+        key.push(0xff);
+        key.extend_from_slice(pdu_id);
+
+        self.urltokenids.get(&key).map(|v| v.is_some())
     }
 }

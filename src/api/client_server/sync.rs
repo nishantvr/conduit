@@ -7,7 +7,7 @@ use crate::{
 
 use ruma::{
     api::client::{
-        filter::{EventFormat, FilterDefinition, LazyLoadOptions, RoomFilter, UrlFilter},
+        filter::{EventFormat, FilterDefinition, LazyLoadOptions, RoomFilter},
         sync::sync_events::{
             self,
             v3::{
@@ -1111,9 +1111,12 @@ async fn load_joined_room(
                 .expect("json can be serialized"),
             _ => pdu.to_sync_room_event(),
         })
-        .filter(|v| match filter.timeline.url_filter.unwrap_or(true) {
-            UrlFilter::EventsWithUrl => todo!(),
-            UrlFilter::EventsWithoutUrl => todo!(),
+        .filter(|v| {
+            filter
+                .timeline
+                .url_filter
+                .map(|f| filter::url(v, room_id, f))
+                .unwrap_or(true)
         })
         .filter(|v| {
             filter::senders(
