@@ -969,6 +969,13 @@ impl KeyValueDatabase {
         // This data is probably outdated
         db.presenceid_presence.clear()?;
 
+        // Can only return an error during the first call
+        services().globals.join_by_default().map_err(|e| {
+            tracing::error!("Invalid room ID or alias in join-by-default rooms: {}", e);
+
+            Error::bad_config("Invalid room ID or alias in join-by-default rooms.")
+        })?;
+
         services().admin.start_handler();
 
         // Set emergency access for the conduit user

@@ -42,7 +42,7 @@ allow_registration = true
 # an account. YOU NEED TO EDIT THIS.
 # - Insert a password that users will have to enter on registration
 # - Start the line with '#' to remove the condition
-registration_token = ""
+# registration_token = ""
 
 allow_check_for_updates = true
 allow_federation = true
@@ -57,6 +57,8 @@ enable_lightning_bolt = true
 trusted_servers = ["matrix.org"]
 
 #max_concurrent_requests = 100 # How many requests Conduit sends to other servers at the same time
+
+join_by_default = ["home", "!oN47OFomZSVRQVCLLw"]
 
 # Controls the log verbosity. See also [here][0].
 #

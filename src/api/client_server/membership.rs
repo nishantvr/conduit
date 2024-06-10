@@ -518,7 +518,7 @@ pub async fn joined_members_route(
     Ok(joined_members::v3::Response { joined })
 }
 
-async fn join_room_by_id_helper(
+pub async fn join_room_by_id_helper(
     sender_user: Option<&UserId>,
     room_id: &RoomId,
     reason: Option<String>,
