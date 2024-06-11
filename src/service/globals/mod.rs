@@ -22,6 +22,7 @@ use ruma::{
     },
     DeviceId, RoomVersionId, ServerName, UserId,
 };
+use std::net::Ipv4Addr;
 use std::{
     collections::{BTreeMap, HashMap},
     error::Error as StdError,
@@ -125,6 +126,16 @@ impl Resolver {
 
 impl Resolve for Resolver {
     fn resolve(&self, name: Name) -> Resolving {
+        let blocked = services()
+            .globals
+            .config
+            .moderation
+            .servers
+            .iter()
+            .find(|blocked| name.as_str().ends_with(blocked.as_str()))
+            .is_some();
+        dbg!(&name);
+
         self.overrides
             .read()
             .unwrap()
@@ -139,9 +150,20 @@ impl Resolve for Resolver {
             })
             .unwrap_or_else(|| {
                 let this = &mut self.inner.clone();
-                Box::pin(HyperService::<Name>::call(this, name).map(|result| {
+                Box::pin(HyperService::<Name>::call(this, name).map(move |result| {
                     result
-                        .map(|addrs| -> Addrs { Box::new(addrs) })
+                        .map(|addrs| -> Addrs {
+                            if blocked {
+                                Box::new(addrs.map(|addr| {
+                                    SocketAddr::new(
+                                        IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)),
+                                        addr.port(),
+                                    )
+                                }))
+                            } else {
+                                Box::new(addrs)
+                            }
+                        })
                         .map_err(|err| -> Box<dyn StdError + Send + Sync> { Box::new(err) })
                 }))
             })

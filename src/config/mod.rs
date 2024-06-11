@@ -1,10 +1,13 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fmt,
     net::{IpAddr, Ipv4Addr},
+    ops::Deref,
+    str::FromStr,
 };
 
-use ruma::{OwnedServerName, RoomVersionId};
+use hyper::client::connect::dns;
+use ruma::{OwnedRoomOrAliasId, OwnedServerName, OwnedUserId, RoomVersionId, ServerName};
 use serde::{de::IgnoredAny, Deserialize};
 use tracing::warn;
 use url::Url;
@@ -67,6 +70,8 @@ pub struct Config {
     pub tracing_flame: bool,
     #[serde(default)]
     pub proxy: ProxyConfig,
+    #[serde(default)]
+    pub moderation: ModerationConfig,
     pub jwt_secret: Option<String>,
     #[serde(default = "default_trusted_servers")]
     pub trusted_servers: Vec<OwnedServerName>,
@@ -99,6 +104,28 @@ pub struct TlsConfig {
 pub struct WellKnownConfig {
     pub client: Option<Url>,
     pub server: Option<OwnedServerName>,
+}
+
+#[derive(Clone, Debug, Deserialize, Default)]
+pub struct ModerationConfig {
+    pub users: BTreeSet<OwnedUserId>,
+    pub rooms: BTreeSet<OwnedRoomOrAliasId>,
+    #[serde(deserialize_with = "deserialize_dns_name")]
+    pub servers: Vec<dns::Name>,
+}
+
+fn deserialize_dns_name<'de, D>(deserializer: D) -> Result<Vec<dns::Name>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    BTreeSet::<OwnedServerName>::deserialize(deserializer).and_then(|set| {
+        set.iter()
+            .map(Deref::deref)
+            .map(ServerName::as_str)
+            .map(dns::Name::from_str)
+            .collect::<Result<_, _>>()
+            .map_err(serde::de::Error::custom)
+    })
 }
 
 const DEPRECATED_KEYS: &[&str] = &["cache_capacity"];
