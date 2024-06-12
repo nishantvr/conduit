@@ -1,4 +1,5 @@
 pub mod error;
+pub mod filter;
 
 use argon2::{Config, Variant};
 use cmp::Ordering;
