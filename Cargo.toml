@@ -147,7 +147,7 @@ tikv-jemallocator = { version = "0.5.0", features = [
 
 sd-notify = { version = "0.4.1", optional = true }
 
-webpage = { version = "1.6", default-features = false }
+webpage = { version = "2.0", default-features = false }
 
 # Used for matrix spec type definitions and helpers
 [dependencies.ruma]
