@@ -307,9 +307,9 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
             )
             .await
             .map_err(|e| {
-                tracing::error!("join_by_default: {}", e);
+                tracing::error!("Failed to join default room: {e}");
 
-                Error::bad_config("join_by_default.")
+                Error::bad_config("Failed to join default room.")
             })?;
         }
     }
