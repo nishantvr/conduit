@@ -70,7 +70,7 @@ pub struct Service {
     pub roomid_mutex_state: RwLock<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
     pub roomid_mutex_federation: RwLock<HashMap<OwnedRoomId, Arc<Mutex<()>>>>, // this lock will be held longer
     pub roomid_federationhandletime: RwLock<HashMap<OwnedRoomId, (OwnedEventId, Instant)>>,
-    join_by_default: OnceCell<BTreeSet<OwnedRoomId>>,
+    default_rooms: OnceCell<BTreeSet<OwnedRoomId>>,
     server_user: OwnedUserId,
     admin_alias: OwnedRoomAliasId,
     pub stateres_mutex: Arc<Mutex<()>>,
@@ -224,7 +224,7 @@ impl Service {
             roomid_mutex_insert: RwLock::new(HashMap::new()),
             roomid_mutex_federation: RwLock::new(HashMap::new()),
             roomid_federationhandletime: RwLock::new(HashMap::new()),
-            join_by_default: OnceCell::new(),
+            default_rooms: OnceCell::new(),
             stateres_mutex: Arc::new(Mutex::new(())),
             sync_receivers: RwLock::new(HashMap::new()),
             rotate: RotationHandler::new(),
@@ -509,47 +509,52 @@ impl Service {
         self.config.well_known_client()
     }
 
-    pub fn join_by_default(&self) -> Result<&BTreeSet<OwnedRoomId>> {
-        if let Some(set) = self.join_by_default.get() {
+    pub fn default_rooms(&self) -> Result<&BTreeSet<OwnedRoomId>> {
+        if let Some(set) = self.default_rooms.get() {
             return Ok(set);
         }
 
         let server_name = self.config.server_name.as_str();
-        let mut join_by_default = BTreeSet::new();
+        let mut default_rooms = BTreeSet::new();
 
-        for s in self.config.join_by_default.iter().cloned() {
+        for s in self.config.default_rooms.iter() {
             let next = s
                 .chars()
                 .next()
-                .ok_or_else(|| Error::bad_config("Invalid room ID for join-by-default."))?;
+                .ok_or_else(|| Error::bad_config("Invalid ID for join-by-default rooms."))?;
 
-            let room_id = if next == '!' {
-                let id = s.split(':').next().unwrap_or(&s);
+            // anything that does not start '!' should be considered an alias
+            let room_id = match next {
+                '!' => OwnedRoomId::from_str(&format!(
+                    "{}:{server_name}",
+                    s.split(':').next().unwrap_or(&s)
+                ))
+                .map_err(|_| Error::bad_config("Invalid ID for join-by-default rooms."))?,
+                _ => {
+                    let Some(room_id) = OwnedRoomAliasId::from_str(&format!(
+                        "#{}:{server_name}",
+                        s.split(':').next().unwrap_or(&s).trim_start_matches('#')
+                    ))
+                    .map_err(|_| Error::bad_config("Invalid alias for join-by-default rooms."))
+                    .and_then(|alias| services().rooms.alias.resolve_local_alias(&alias))?
+                    else {
+                        warn!("Could not resolve Room ID for join-by-default rooms locally.");
 
-                OwnedRoomId::from_str(&format!("{id}:{server_name}",))
-                    .map_err(|_| Error::bad_config("Invalid room ID for join-by-default rooms."))?
-            } else {
-                let id = s.split(':').next().unwrap_or(&s).trim_start_matches('#');
+                        continue;
+                    };
 
-                let alias = OwnedRoomAliasId::from_str(&format!("#{id}:{server_name}",))
-                    .map_err(|_| Error::bad_config("Invalid room alias for join-by-default."))?;
-
-                let Some(room_id) = services().rooms.alias.resolve_local_alias(&alias)? else {
-                    warn!("Could not resolve Room ID for join-by-default rooms locally.");
-                    continue;
-                };
-
-                room_id
+                    room_id
+                }
             };
 
-            join_by_default.insert(room_id);
+            default_rooms.insert(room_id);
         }
 
-        self.join_by_default
-            .set(join_by_default)
-            .expect("join_by_default should be set once");
+        self.default_rooms
+            .set(default_rooms)
+            .expect("default_rooms should be set once");
 
-        self.join_by_default()
+        self.default_rooms()
     }
 
     pub fn shutdown(&self) {
