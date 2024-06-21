@@ -96,6 +96,8 @@ trusted_servers = ["matrix.org"]
 #
 # [0]: https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives
 #log = "..."
+
+url_preview_allowlist = []
 EOF
     fi
     ;;

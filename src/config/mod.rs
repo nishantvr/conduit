@@ -85,6 +85,9 @@ pub struct Config {
 
     pub emergency_password: Option<String>,
 
+    #[serde(default = "Vec::new")]
+    pub url_preview_allowlist: Vec<String>,
+
     #[serde(flatten)]
     pub catchall: BTreeMap<String, IgnoredAny>,
 }
@@ -232,6 +235,7 @@ impl fmt::Display for Config {
             }),
             ("Well-known server name", well_known_server.as_str()),
             ("Well-known client URL", &self.well_known_client()),
+            ("URL preview allowlist", &self.url_preview_allowlist.join(", ")),
         ];
 
         let mut msg: String = "Active config values:\n\n".to_owned();
