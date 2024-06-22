@@ -53,7 +53,8 @@ impl service::rooms::edus::read_receipt::Data for KeyValueDatabase {
         room_id: &RoomId,
         since: u64,
     ) -> Box<
-        dyn Iterator<
+        dyn Send
+            + Iterator<
                 Item = Result<(
                     OwnedUserId,
                     u64,

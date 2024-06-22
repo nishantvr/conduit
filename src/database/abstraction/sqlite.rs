@@ -8,7 +8,7 @@ use std::{
     future::Future,
     path::{Path, PathBuf},
     pin::Pin,
-    sync::Arc,
+    sync::{mpsc, Arc},
 };
 use thread_local::ThreadLocal;
 use tracing::debug;
@@ -16,26 +16,6 @@ use tracing::debug;
 thread_local! {
     static READ_CONNECTION: RefCell<Option<&'static Connection>> = const { RefCell::new(None) };
     static READ_CONNECTION_ITERATOR: RefCell<Option<&'static Connection>> = const { RefCell::new(None) };
-}
-
-struct PreparedStatementIterator<'a> {
-    pub iterator: Box<dyn Iterator<Item = TupleOfBytes> + 'a>,
-    pub _statement_ref: NonAliasingBox<rusqlite::Statement<'a>>,
-}
-
-impl Iterator for PreparedStatementIterator<'_> {
-    type Item = TupleOfBytes;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        self.iterator.next()
-    }
-}
-
-struct NonAliasingBox<T>(*mut T);
-impl<T> Drop for NonAliasingBox<T> {
-    fn drop(&mut self) {
-        drop(unsafe { Box::from_raw(self.0) });
-    }
 }
 
 pub struct Engine {
@@ -135,6 +115,22 @@ pub struct SqliteTable {
 
 type TupleOfBytes = (Vec<u8>, Vec<u8>);
 
+fn iter_stmt(
+    from: impl rusqlite::Params,
+    mut statement: rusqlite::Statement,
+    out: mpsc::SyncSender<TupleOfBytes>,
+) {
+    for item in statement
+        .query_map(from, |row| Ok((row.get_unwrap(0), row.get_unwrap(1))))
+        .unwrap()
+        .map(|r| r.unwrap())
+    {
+        if out.send(item).is_err() {
+            break;
+        }
+    }
+}
+
 impl SqliteTable {
     fn get_with_guard(&self, guard: &Connection, key: &[u8]) -> Result<Option<Vec<u8>>> {
         Ok(guard
@@ -155,34 +151,18 @@ impl SqliteTable {
         Ok(())
     }
 
-    pub fn iter_with_guard<'a>(
-        &'a self,
-        guard: &'a Connection,
-    ) -> Box<dyn Iterator<Item = TupleOfBytes> + 'a> {
-        let statement = Box::leak(Box::new(
-            guard
-                .prepare(&format!(
-                    "SELECT key, value FROM {} ORDER BY key ASC",
-                    &self.name
-                ))
-                .unwrap(),
-        ));
-
-        let statement_ref = NonAliasingBox(statement);
+    pub fn iter_with_guard(
+        name: &str,
+        guard: &Connection,
+        out: mpsc::SyncSender<TupleOfBytes>,
+    ) {
+        let statement = guard
+            .prepare(&format!("SELECT key, value FROM {} ORDER BY key ASC", name))
+            .unwrap();
 
         //let name = self.name.clone();
 
-        let iterator = Box::new(
-            statement
-                .query_map([], |row| Ok((row.get_unwrap(0), row.get_unwrap(1))))
-                .unwrap()
-                .map(move |r| r.unwrap()),
-        );
-
-        Box::new(PreparedStatementIterator {
-            iterator,
-            _statement_ref: statement_ref,
-        })
+        iter_stmt([], statement, out)
     }
 }
 
@@ -241,68 +221,51 @@ impl KvTree for SqliteTable {
         Ok(())
     }
 
-    fn iter<'a>(&'a self) -> Box<dyn Iterator<Item = TupleOfBytes> + 'a> {
-        let guard = self.engine.read_lock_iterator();
+    fn iter<'a>(&'a self) -> Box<dyn Send + Iterator<Item = TupleOfBytes> + 'a> {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let engine = self.engine.clone();
+        let name = self.name.clone();
+        tokio::task::spawn_blocking(move || {
+            let guard = engine.read_lock_iterator();
 
-        self.iter_with_guard(guard)
+            Self::iter_with_guard(&name, guard, tx)
+        });
+        Box::new(rx.into_iter())
     }
 
     fn iter_from<'a>(
         &'a self,
         from: &[u8],
         backwards: bool,
-    ) -> Box<dyn Iterator<Item = TupleOfBytes> + 'a> {
-        let guard = self.engine.read_lock_iterator();
+    ) -> Box<dyn Send + Iterator<Item = TupleOfBytes> + 'a> {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let engine = self.engine.clone();
+        let name = self.name.clone();
         let from = from.to_vec(); // TODO change interface?
+        tokio::task::spawn_blocking(move || {
+            let guard = engine.read_lock_iterator();
 
-        //let name = self.name.clone();
-
-        if backwards {
-            let statement = Box::leak(Box::new(
-                guard
+            if backwards {
+                let statement = guard
                     .prepare(&format!(
                         "SELECT key, value FROM {} WHERE key <= ? ORDER BY key DESC",
-                        &self.name
+                        &name
                     ))
-                    .unwrap(),
-            ));
+                    .unwrap();
 
-            let statement_ref = NonAliasingBox(statement);
-
-            let iterator = Box::new(
-                statement
-                    .query_map([from], |row| Ok((row.get_unwrap(0), row.get_unwrap(1))))
-                    .unwrap()
-                    .map(move |r| r.unwrap()),
-            );
-            Box::new(PreparedStatementIterator {
-                iterator,
-                _statement_ref: statement_ref,
-            })
-        } else {
-            let statement = Box::leak(Box::new(
-                guard
+                iter_stmt([from], statement, tx)
+            } else {
+                let statement = guard
                     .prepare(&format!(
                         "SELECT key, value FROM {} WHERE key >= ? ORDER BY key ASC",
-                        &self.name
+                        &name
                     ))
-                    .unwrap(),
-            ));
+                    .unwrap();
 
-            let statement_ref = NonAliasingBox(statement);
-
-            let iterator = Box::new(
-                statement
-                    .query_map([from], |row| Ok((row.get_unwrap(0), row.get_unwrap(1))))
-                    .unwrap()
-                    .map(move |r| r.unwrap()),
-            );
-
-            Box::new(PreparedStatementIterator {
-                iterator,
-                _statement_ref: statement_ref,
-            })
-        }
+                iter_stmt([from], statement, tx)
+            }
+        });
+        Box::new(rx.into_iter())
     }
 
     fn increment(&self, key: &[u8]) -> Result<Vec<u8>> {
@@ -318,7 +281,10 @@ impl KvTree for SqliteTable {
         Ok(new)
     }
 
-    fn scan_prefix<'a>(&'a self, prefix: Vec<u8>) -> Box<dyn Iterator<Item = TupleOfBytes> + 'a> {
+    fn scan_prefix<'a>(
+        &'a self,
+        prefix: Vec<u8>,
+    ) -> Box<dyn Send + Iterator<Item = TupleOfBytes> + 'a> {
         Box::new(
             self.iter_from(&prefix, false)
                 .take_while(move |(key, _)| key.starts_with(&prefix)),

@@ -17,7 +17,8 @@ pub trait Data: Send + Sync {
         room_id: &RoomId,
         since: u64,
     ) -> Box<
-        dyn Iterator<
+        dyn Send
+            + Iterator<
                 Item = Result<(
                     OwnedUserId,
                     u64,

@@ -175,7 +175,7 @@ impl KvTree for RocksDbEngineTree<'_> {
             .delete_cf_opt(&self.cf(), key, &writeoptions)?)
     }
 
-    fn iter<'a>(&'a self) -> Box<dyn Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a> {
+    fn iter<'a>(&'a self) -> Box<dyn Send + Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a> {
         let readoptions = rocksdb::ReadOptions::default();
 
         Box::new(
@@ -191,7 +191,7 @@ impl KvTree for RocksDbEngineTree<'_> {
         &'a self,
         from: &[u8],
         backwards: bool,
-    ) -> Box<dyn Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a> {
+    ) -> Box<dyn Send + Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a> {
         let readoptions = rocksdb::ReadOptions::default();
 
         Box::new(
@@ -252,7 +252,7 @@ impl KvTree for RocksDbEngineTree<'_> {
     fn scan_prefix<'a>(
         &'a self,
         prefix: Vec<u8>,
-    ) -> Box<dyn Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a> {
+    ) -> Box<dyn Send + Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a> {
         let readoptions = rocksdb::ReadOptions::default();
 
         Box::new(

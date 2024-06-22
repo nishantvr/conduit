@@ -18,5 +18,5 @@ pub trait Data: Send + Sync {
     fn local_aliases_for_room<'a>(
         &'a self,
         room_id: &RoomId,
-    ) -> Box<dyn Iterator<Item = Result<OwnedRoomAliasId>> + 'a>;
+    ) -> Box<dyn Send + Iterator<Item = Result<OwnedRoomAliasId>> + 'a>;
 }
