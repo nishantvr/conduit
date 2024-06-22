@@ -143,12 +143,15 @@ pub async fn set_pushrule_route(
         return Err(err);
     }
 
-    services().account_data.update(
-        None,
-        sender_user,
-        GlobalAccountDataEventType::PushRules.to_string().into(),
-        &serde_json::to_value(account_data).expect("to json value always works"),
-    )?;
+    services()
+        .account_data
+        .update(
+            None,
+            sender_user,
+            GlobalAccountDataEventType::PushRules.to_string().into(),
+            &serde_json::to_value(account_data).expect("to json value always works"),
+        )
+        .await?;
 
     Ok(set_pushrule::v3::Response {})
 }
@@ -238,12 +241,15 @@ pub async fn set_pushrule_actions_route(
         ));
     }
 
-    services().account_data.update(
-        None,
-        sender_user,
-        GlobalAccountDataEventType::PushRules.to_string().into(),
-        &serde_json::to_value(account_data).expect("to json value always works"),
-    )?;
+    services()
+        .account_data
+        .update(
+            None,
+            sender_user,
+            GlobalAccountDataEventType::PushRules.to_string().into(),
+            &serde_json::to_value(account_data).expect("to json value always works"),
+        )
+        .await?;
 
     Ok(set_pushrule_actions::v3::Response {})
 }
@@ -332,12 +338,15 @@ pub async fn set_pushrule_enabled_route(
         ));
     }
 
-    services().account_data.update(
-        None,
-        sender_user,
-        GlobalAccountDataEventType::PushRules.to_string().into(),
-        &serde_json::to_value(account_data).expect("to json value always works"),
-    )?;
+    services()
+        .account_data
+        .update(
+            None,
+            sender_user,
+            GlobalAccountDataEventType::PushRules.to_string().into(),
+            &serde_json::to_value(account_data).expect("to json value always works"),
+        )
+        .await?;
 
     Ok(set_pushrule_enabled::v3::Response {})
 }
@@ -391,12 +400,15 @@ pub async fn delete_pushrule_route(
         return Err(err);
     }
 
-    services().account_data.update(
-        None,
-        sender_user,
-        GlobalAccountDataEventType::PushRules.to_string().into(),
-        &serde_json::to_value(account_data).expect("to json value always works"),
-    )?;
+    services()
+        .account_data
+        .update(
+            None,
+            sender_user,
+            GlobalAccountDataEventType::PushRules.to_string().into(),
+            &serde_json::to_value(account_data).expect("to json value always works"),
+        )
+        .await?;
 
     Ok(delete_pushrule::v3::Response {})
 }

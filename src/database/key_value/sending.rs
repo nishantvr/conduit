@@ -1,3 +1,4 @@
+use async_trait::async_trait;
 use ruma::{ServerName, UserId};
 
 use crate::{
@@ -9,6 +10,7 @@ use crate::{
     services, utils, Error, Result,
 };
 
+#[async_trait]
 impl service::sending::Data for KeyValueDatabase {
     fn active_requests<'a>(
         &'a self,
@@ -59,7 +61,7 @@ impl service::sending::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn queue_requests(
+    async fn queue_requests(
         &self,
         requests: &[(&OutgoingKind, SendingEventType)],
     ) -> Result<Vec<Vec<u8>>> {
@@ -70,7 +72,7 @@ impl service::sending::Data for KeyValueDatabase {
             if let SendingEventType::Pdu(value) = &event {
                 key.extend_from_slice(value)
             } else {
-                key.extend_from_slice(&services().globals.next_count()?.to_be_bytes())
+                key.extend_from_slice(&services().globals.next_count().await?.to_be_bytes())
             }
             let value = if let SendingEventType::Edu(value) = &event {
                 &**value

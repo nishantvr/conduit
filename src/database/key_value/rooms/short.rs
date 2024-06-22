@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use ruma::{events::StateEventType, EventId, RoomId};
 
 use crate::{database::KeyValueDatabase, service, services, utils, Error, Result};
 
+#[async_trait]
 impl service::rooms::short::Data for KeyValueDatabase {
-    fn get_or_create_shorteventid(&self, event_id: &EventId) -> Result<u64> {
+    async fn get_or_create_shorteventid(&self, event_id: &EventId) -> Result<u64> {
         if let Some(short) = self.eventidshort_cache.lock().unwrap().get_mut(event_id) {
             return Ok(*short);
         }
@@ -14,7 +16,7 @@ impl service::rooms::short::Data for KeyValueDatabase {
             Some(shorteventid) => utils::u64_from_bytes(&shorteventid)
                 .map_err(|_| Error::bad_database("Invalid shorteventid in db."))?,
             None => {
-                let shorteventid = services().globals.next_count()?;
+                let shorteventid = services().globals.next_count().await?;
                 self.eventid_shorteventid
                     .insert(event_id.as_bytes(), &shorteventid.to_be_bytes())?;
                 self.shorteventid_eventid
@@ -68,7 +70,7 @@ impl service::rooms::short::Data for KeyValueDatabase {
         Ok(short)
     }
 
-    fn get_or_create_shortstatekey(
+    async fn get_or_create_shortstatekey(
         &self,
         event_type: &StateEventType,
         state_key: &str,
@@ -90,7 +92,7 @@ impl service::rooms::short::Data for KeyValueDatabase {
             Some(shortstatekey) => utils::u64_from_bytes(&shortstatekey)
                 .map_err(|_| Error::bad_database("Invalid shortstatekey in db."))?,
             None => {
-                let shortstatekey = services().globals.next_count()?;
+                let shortstatekey = services().globals.next_count().await?;
                 self.statekey_shortstatekey
                     .insert(&statekey, &shortstatekey.to_be_bytes())?;
                 self.shortstatekey_statekey
@@ -176,7 +178,7 @@ impl service::rooms::short::Data for KeyValueDatabase {
     }
 
     /// Returns (shortstatehash, already_existed)
-    fn get_or_create_shortstatehash(&self, state_hash: &[u8]) -> Result<(u64, bool)> {
+    async fn get_or_create_shortstatehash(&self, state_hash: &[u8]) -> Result<(u64, bool)> {
         Ok(match self.statehash_shortstatehash.get(state_hash)? {
             Some(shortstatehash) => (
                 utils::u64_from_bytes(&shortstatehash)
@@ -184,7 +186,7 @@ impl service::rooms::short::Data for KeyValueDatabase {
                 true,
             ),
             None => {
-                let shortstatehash = services().globals.next_count()?;
+                let shortstatehash = services().globals.next_count().await?;
                 self.statehash_shortstatehash
                     .insert(state_hash, &shortstatehash.to_be_bytes())?;
                 (shortstatehash, false)
@@ -202,12 +204,12 @@ impl service::rooms::short::Data for KeyValueDatabase {
             .transpose()
     }
 
-    fn get_or_create_shortroomid(&self, room_id: &RoomId) -> Result<u64> {
+    async fn get_or_create_shortroomid(&self, room_id: &RoomId) -> Result<u64> {
         Ok(match self.roomid_shortroomid.get(room_id.as_bytes())? {
             Some(short) => utils::u64_from_bytes(&short)
                 .map_err(|_| Error::bad_database("Invalid shortroomid in db."))?,
             None => {
-                let short = services().globals.next_count()?;
+                let short = services().globals.next_count().await?;
                 self.roomid_shortroomid
                     .insert(room_id.as_bytes(), &short.to_be_bytes())?;
                 short

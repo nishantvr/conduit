@@ -680,7 +680,7 @@ impl KeyValueDatabase {
             if services().globals.database_version()? < 8 {
                 // Generate short room ids for all rooms
                 for (room_id, _) in db.roomid_shortstatehash.iter() {
-                    let shortroomid = services().globals.next_count()?.to_be_bytes();
+                    let shortroomid = services().globals.next_count().await?.to_be_bytes();
                     db.roomid_shortroomid.insert(&room_id, &shortroomid)?;
                     info!("Migration: 8");
                 }
@@ -799,7 +799,7 @@ impl KeyValueDatabase {
 
                 // Force E2EE device list updates so we can send them over federation
                 for user_id in services().users.iter().filter_map(|r| r.ok()) {
-                    services().users.mark_device_key_update(&user_id)?;
+                    services().users.mark_device_key_update(&user_id).await?;
                 }
 
                 services().globals.bump_database_version(10)?;
@@ -811,7 +811,8 @@ impl KeyValueDatabase {
                 db._db
                     .open_tree("userdevicesessionid_uiaarequest")
                     .await?
-                    .clear()?;
+                    .clear()
+                    .await?;
                 services().globals.bump_database_version(11)?;
 
                 warn!("Migration: 10 -> 11 finished");
@@ -884,12 +885,16 @@ impl KeyValueDatabase {
                         }
                     }
 
-                    services().account_data.update(
-                        None,
-                        &user,
-                        GlobalAccountDataEventType::PushRules.to_string().into(),
-                        &serde_json::to_value(account_data).expect("to json value always works"),
-                    )?;
+                    services()
+                        .account_data
+                        .update(
+                            None,
+                            &user,
+                            GlobalAccountDataEventType::PushRules.to_string().into(),
+                            &serde_json::to_value(account_data)
+                                .expect("to json value always works"),
+                        )
+                        .await?;
                 }
 
                 services().globals.bump_database_version(12)?;
@@ -930,12 +935,16 @@ impl KeyValueDatabase {
                         .global
                         .update_with_server_default(user_default_rules);
 
-                    services().account_data.update(
-                        None,
-                        &user,
-                        GlobalAccountDataEventType::PushRules.to_string().into(),
-                        &serde_json::to_value(account_data).expect("to json value always works"),
-                    )?;
+                    services()
+                        .account_data
+                        .update(
+                            None,
+                            &user,
+                            GlobalAccountDataEventType::PushRules.to_string().into(),
+                            &serde_json::to_value(account_data)
+                                .expect("to json value always works"),
+                        )
+                        .await?;
                 }
 
                 services().globals.bump_database_version(13)?;
@@ -969,12 +978,12 @@ impl KeyValueDatabase {
         }
 
         // This data is probably outdated
-        db.presenceid_presence.clear()?;
+        db.presenceid_presence.clear().await?;
 
         services().admin.start_handler();
 
         // Set emergency access for the conduit user
-        match set_emergency_access() {
+        match set_emergency_access().await {
             Ok(pwd_set) => {
                 if pwd_set {
                     warn!("The Conduit account emergency password is set! Please unset it as soon as you finish admin account recovery!");
@@ -1107,7 +1116,7 @@ impl KeyValueDatabase {
 }
 
 /// Sets the emergency password and push rules for the @conduit account in case emergency password is set
-fn set_emergency_access() -> Result<bool> {
+async fn set_emergency_access() -> Result<bool> {
     let conduit_user = services().globals.server_user();
 
     services().users.set_password(
@@ -1120,15 +1129,18 @@ fn set_emergency_access() -> Result<bool> {
         None => (Ruleset::new(), Ok(false)),
     };
 
-    services().account_data.update(
-        None,
-        conduit_user,
-        GlobalAccountDataEventType::PushRules.to_string().into(),
-        &serde_json::to_value(&GlobalAccountDataEvent {
-            content: PushRulesEventContent { global: ruleset },
-        })
-        .expect("to json value always works"),
-    )?;
+    services()
+        .account_data
+        .update(
+            None,
+            conduit_user,
+            GlobalAccountDataEventType::PushRules.to_string().into(),
+            &serde_json::to_value(&GlobalAccountDataEvent {
+                content: PushRulesEventContent { global: ruleset },
+            })
+            .expect("to json value always works"),
+        )
+        .await?;
 
     res
 }

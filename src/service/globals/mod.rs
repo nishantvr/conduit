@@ -258,8 +258,8 @@ impl Service {
     }
 
     #[tracing::instrument(skip(self))]
-    pub fn next_count(&self) -> Result<u64> {
-        self.db.next_count()
+    pub async fn next_count(&self) -> Result<u64> {
+        self.db.next_count().await
     }
 
     #[tracing::instrument(skip(self))]

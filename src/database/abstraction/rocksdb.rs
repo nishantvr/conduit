@@ -136,6 +136,7 @@ impl RocksDbEngineTree<'_> {
     }
 }
 
+#[async_trait]
 impl KvTree for RocksDbEngineTree<'_> {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
         let readoptions = rocksdb::ReadOptions::default();
@@ -214,7 +215,7 @@ impl KvTree for RocksDbEngineTree<'_> {
         )
     }
 
-    fn increment(&self, key: &[u8]) -> Result<Vec<u8>> {
+    async fn increment(&self, key: &[u8]) -> Result<Vec<u8>> {
         let readoptions = rocksdb::ReadOptions::default();
         let writeoptions = rocksdb::WriteOptions::default();
 

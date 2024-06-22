@@ -19,7 +19,8 @@ pub async fn create_backup_version_route(
     let sender_user = body.sender_user.as_ref().expect("user is authenticated");
     let version = services()
         .key_backups
-        .create_backup(sender_user, &body.algorithm)?;
+        .create_backup(sender_user, &body.algorithm)
+        .await?;
 
     Ok(create_backup_version::v3::Response { version })
 }
@@ -33,7 +34,8 @@ pub async fn update_backup_version_route(
     let sender_user = body.sender_user.as_ref().expect("user is authenticated");
     services()
         .key_backups
-        .update_backup(sender_user, &body.version, &body.algorithm)?;
+        .update_backup(sender_user, &body.version, &body.algorithm)
+        .await?;
 
     Ok(update_backup_version::v3::Response {})
 }
@@ -133,13 +135,10 @@ pub async fn add_backup_keys_route(
 
     for (room_id, room) in &body.rooms {
         for (session_id, key_data) in &room.sessions {
-            services().key_backups.add_key(
-                sender_user,
-                &body.version,
-                room_id,
-                session_id,
-                key_data,
-            )?
+            services()
+                .key_backups
+                .add_key(sender_user, &body.version, room_id, session_id, key_data)
+                .await?
         }
     }
 
@@ -179,13 +178,16 @@ pub async fn add_backup_keys_for_room_route(
     }
 
     for (session_id, key_data) in &body.sessions {
-        services().key_backups.add_key(
-            sender_user,
-            &body.version,
-            &body.room_id,
-            session_id,
-            key_data,
-        )?
+        services()
+            .key_backups
+            .add_key(
+                sender_user,
+                &body.version,
+                &body.room_id,
+                session_id,
+                key_data,
+            )
+            .await?
     }
 
     Ok(add_backup_keys_for_room::v3::Response {
@@ -223,13 +225,16 @@ pub async fn add_backup_keys_for_session_route(
         ));
     }
 
-    services().key_backups.add_key(
-        sender_user,
-        &body.version,
-        &body.room_id,
-        &body.session_id,
-        &body.session_data,
-    )?;
+    services()
+        .key_backups
+        .add_key(
+            sender_user,
+            &body.version,
+            &body.room_id,
+            &body.session_id,
+            &body.session_data,
+        )
+        .await?;
 
     Ok(add_backup_keys_for_session::v3::Response {
         count: (services()

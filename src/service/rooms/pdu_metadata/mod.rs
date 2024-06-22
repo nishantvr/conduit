@@ -41,7 +41,7 @@ impl Service {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn paginate_relations_with_filter(
+    pub async fn paginate_relations_with_filter(
         &self,
         sender_user: &UserId,
         room_id: &RoomId,
@@ -77,13 +77,11 @@ impl Service {
 
         match dir {
             Direction::Forward => {
-                let relations_until = &services().rooms.pdu_metadata.relations_until(
-                    sender_user,
-                    room_id,
-                    target,
-                    from,
-                    depth,
-                )?;
+                let relations_until = &services()
+                    .rooms
+                    .pdu_metadata
+                    .relations_until(sender_user, room_id, target, from, depth)
+                    .await?;
                 let events_after: Vec<_> = relations_until // TODO: should be relations_after
                     .iter()
                     .filter(|(_, pdu)| {
@@ -125,13 +123,11 @@ impl Service {
                 })
             }
             Direction::Backward => {
-                let relations_until = &services().rooms.pdu_metadata.relations_until(
-                    sender_user,
-                    room_id,
-                    target,
-                    from,
-                    depth,
-                )?;
+                let relations_until = &services()
+                    .rooms
+                    .pdu_metadata
+                    .relations_until(sender_user, room_id, target, from, depth)
+                    .await?;
                 let events_before: Vec<_> = relations_until
                     .iter()
                     .filter(|(_, pdu)| {
@@ -174,7 +170,7 @@ impl Service {
         }
     }
 
-    pub fn relations_until<'a>(
+    pub async fn relations_until<'a>(
         &'a self,
         user_id: &'a UserId,
         room_id: &'a RoomId,
@@ -182,7 +178,11 @@ impl Service {
         until: PduCount,
         max_depth: u8,
     ) -> Result<Vec<(PduCount, PduEvent)>> {
-        let room_id = services().rooms.short.get_or_create_shortroomid(room_id)?;
+        let room_id = services()
+            .rooms
+            .short
+            .get_or_create_shortroomid(room_id)
+            .await?;
         let target = match services().rooms.timeline.get_pdu_count(target)? {
             Some(PduCount::Normal(c)) => c,
             // TODO: Support backfilled relations

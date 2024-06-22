@@ -25,7 +25,8 @@ pub async fn get_relating_events_with_rel_type_and_event_type_route(
             body.limit,
             body.recurse,
             &body.dir,
-        )?;
+        )
+        .await?;
 
     Ok(
         get_relating_events_with_rel_type_and_event_type::v1::Response {
@@ -57,7 +58,8 @@ pub async fn get_relating_events_with_rel_type_route(
             body.limit,
             body.recurse,
             &body.dir,
-        )?;
+        )
+        .await?;
 
     Ok(get_relating_events_with_rel_type::v1::Response {
         chunk: res.chunk,
@@ -88,4 +90,5 @@ pub async fn get_relating_events_route(
             body.recurse,
             &body.dir,
         )
+        .await
 }

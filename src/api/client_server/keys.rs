@@ -38,7 +38,8 @@ pub async fn upload_keys_route(
     for (key_key, key_value) in &body.one_time_keys {
         services()
             .users
-            .add_one_time_key(sender_user, sender_device, key_key, key_value)?;
+            .add_one_time_key(sender_user, sender_device, key_key, key_value)
+            .await?;
     }
 
     if let Some(device_keys) = &body.device_keys {
@@ -51,7 +52,8 @@ pub async fn upload_keys_route(
         {
             services()
                 .users
-                .add_device_keys(sender_user, sender_device, device_keys)?;
+                .add_device_keys(sender_user, sender_device, device_keys)
+                .await?;
         }
     }
 
@@ -131,13 +133,16 @@ pub async fn upload_signing_keys_route(
     }
 
     if let Some(master_key) = &body.master_key {
-        services().users.add_cross_signing_keys(
-            sender_user,
-            master_key,
-            &body.self_signing_key,
-            &body.user_signing_key,
-            true, // notify so that other users see the new keys
-        )?;
+        services()
+            .users
+            .add_cross_signing_keys(
+                sender_user,
+                master_key,
+                &body.self_signing_key,
+                &body.user_signing_key,
+                true, // notify so that other users see the new keys
+            )
+            .await?;
     }
 
     Ok(upload_signing_keys::v3::Response {})
@@ -189,7 +194,8 @@ pub async fn upload_signatures_route(
                 );
                 services()
                     .users
-                    .sign_key(user_id, key_id, signature, sender_user)?;
+                    .sign_key(user_id, key_id, signature, sender_user)
+                    .await?;
             }
         }
     }
@@ -419,10 +425,13 @@ pub(crate) async fn get_keys_helper<F: Fn(&UserId) -> bool>(
                     }
                     let json = serde_json::to_value(master_key).expect("to_value always works");
                     let raw = serde_json::from_value(json).expect("Raw::from_value always works");
-                    services().users.add_cross_signing_keys(
-                        &user, &raw, &None, &None,
-                        false, // Dont notify. A notification would trigger another key request resulting in an endless loop
-                    )?;
+                    services()
+                        .users
+                        .add_cross_signing_keys(
+                            &user, &raw, &None, &None,
+                            false, // Dont notify. A notification would trigger another key request resulting in an endless loop
+                        )
+                        .await?;
                     master_keys.insert(user, raw);
                 }
 
@@ -481,10 +490,10 @@ pub(crate) async fn claim_keys_helper(
 
         let mut container = BTreeMap::new();
         for (device_id, key_algorithm) in map {
-            if let Some(one_time_keys) =
-                services()
-                    .users
-                    .take_one_time_key(user_id, device_id, key_algorithm)?
+            if let Some(one_time_keys) = services()
+                .users
+                .take_one_time_key(user_id, device_id, key_algorithm)
+                .await?
             {
                 let mut c = BTreeMap::new();
                 c.insert(one_time_keys.0, one_time_keys.1);

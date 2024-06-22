@@ -1,15 +1,17 @@
 use std::collections::HashMap;
 
 use crate::Result;
+use async_trait::async_trait;
 use ruma::{
     events::{AnyEphemeralRoomEvent, RoomAccountDataEventType},
     serde::Raw,
     RoomId, UserId,
 };
 
+#[async_trait]
 pub trait Data: Send + Sync {
     /// Places one event in the account data of the user and removes the previous entry.
-    fn update(
+    async fn update(
         &self,
         room_id: Option<&RoomId>,
         user_id: &UserId,

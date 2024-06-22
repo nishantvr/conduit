@@ -192,12 +192,15 @@ pub async fn login_route(body: Ruma<login::v3::Request>) -> Result<login::v3::Re
     if device_exists {
         services().users.set_token(&user_id, &device_id, &token)?;
     } else {
-        services().users.create_device(
-            &user_id,
-            &device_id,
-            &token,
-            body.initial_device_display_name.clone(),
-        )?;
+        services()
+            .users
+            .create_device(
+                &user_id,
+                &device_id,
+                &token,
+                body.initial_device_display_name.clone(),
+            )
+            .await?;
     }
 
     info!("{} logged in", user_id);
@@ -236,7 +239,10 @@ pub async fn logout_route(body: Ruma<logout::v3::Request>) -> Result<logout::v3:
         }
     }
 
-    services().users.remove_device(sender_user, sender_device)?;
+    services()
+        .users
+        .remove_device(sender_user, sender_device)
+        .await?;
 
     Ok(logout::v3::Response::new())
 }
@@ -272,7 +278,10 @@ pub async fn logout_all_route(
     }
 
     for device_id in services().users.all_device_ids(sender_user).flatten() {
-        services().users.remove_device(sender_user, &device_id)?;
+        services()
+            .users
+            .remove_device(sender_user, &device_id)
+            .await?;
     }
 
     Ok(logout_all::v3::Response::new())

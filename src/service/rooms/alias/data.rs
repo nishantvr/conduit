@@ -1,9 +1,16 @@
 use crate::Result;
+use async_trait::async_trait;
 use ruma::{OwnedRoomAliasId, OwnedRoomId, OwnedUserId, RoomAliasId, RoomId, UserId};
 
+#[async_trait]
 pub trait Data: Send + Sync {
     /// Creates or updates the alias to the given room id.
-    fn set_alias(&self, alias: &RoomAliasId, room_id: &RoomId, user_id: &UserId) -> Result<()>;
+    async fn set_alias(
+        &self,
+        alias: &RoomAliasId,
+        room_id: &RoomId,
+        user_id: &UserId,
+    ) -> Result<()>;
 
     /// Finds the user who assigned the given alias to a room
     fn who_created_alias(&self, alias: &RoomAliasId) -> Result<Option<OwnedUserId>>;

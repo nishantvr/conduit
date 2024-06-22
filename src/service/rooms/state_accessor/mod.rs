@@ -327,6 +327,7 @@ impl Service {
             .rooms
             .timeline
             .create_hash_and_sign_event(new_event, sender, room_id, state_lock)
+            .await
             .is_ok())
     }
 

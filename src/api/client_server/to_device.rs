@@ -34,49 +34,58 @@ pub async fn send_event_to_device_route(
                 map.insert(target_device_id_maybe.clone(), event.clone());
                 let mut messages = BTreeMap::new();
                 messages.insert(target_user_id.clone(), map);
-                let count = services().globals.next_count()?;
+                let count = services().globals.next_count().await?;
 
-                services().sending.send_reliable_edu(
-                    target_user_id.server_name(),
-                    serde_json::to_vec(&federation::transactions::edu::Edu::DirectToDevice(
-                        DirectDeviceContent {
-                            sender: sender_user.clone(),
-                            ev_type: body.event_type.clone(),
-                            message_id: count.to_string().into(),
-                            messages,
-                        },
-                    ))
-                    .expect("DirectToDevice EDU can be serialized"),
-                    count,
-                )?;
+                services()
+                    .sending
+                    .send_reliable_edu(
+                        target_user_id.server_name(),
+                        serde_json::to_vec(&federation::transactions::edu::Edu::DirectToDevice(
+                            DirectDeviceContent {
+                                sender: sender_user.clone(),
+                                ev_type: body.event_type.clone(),
+                                message_id: count.to_string().into(),
+                                messages,
+                            },
+                        ))
+                        .expect("DirectToDevice EDU can be serialized"),
+                        count,
+                    )
+                    .await?;
 
                 continue;
             }
 
             match target_device_id_maybe {
                 DeviceIdOrAllDevices::DeviceId(target_device_id) => {
-                    services().users.add_to_device_event(
-                        sender_user,
-                        target_user_id,
-                        target_device_id,
-                        &body.event_type.to_string(),
-                        event.deserialize_as().map_err(|_| {
-                            Error::BadRequest(ErrorKind::InvalidParam, "Event is invalid")
-                        })?,
-                    )?
-                }
-
-                DeviceIdOrAllDevices::AllDevices => {
-                    for target_device_id in services().users.all_device_ids(target_user_id) {
-                        services().users.add_to_device_event(
+                    services()
+                        .users
+                        .add_to_device_event(
                             sender_user,
                             target_user_id,
-                            &target_device_id?,
+                            target_device_id,
                             &body.event_type.to_string(),
                             event.deserialize_as().map_err(|_| {
                                 Error::BadRequest(ErrorKind::InvalidParam, "Event is invalid")
                             })?,
-                        )?;
+                        )
+                        .await?
+                }
+
+                DeviceIdOrAllDevices::AllDevices => {
+                    for target_device_id in services().users.all_device_ids(target_user_id) {
+                        services()
+                            .users
+                            .add_to_device_event(
+                                sender_user,
+                                target_user_id,
+                                &target_device_id?,
+                                &body.event_type.to_string(),
+                                event.deserialize_as().map_err(|_| {
+                                    Error::BadRequest(ErrorKind::InvalidParam, "Event is invalid")
+                                })?,
+                            )
+                            .await?;
                     }
                 }
             }

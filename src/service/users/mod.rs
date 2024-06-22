@@ -340,7 +340,7 @@ impl Service {
     }
 
     /// Adds a new device to a user.
-    pub fn create_device(
+    pub async fn create_device(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -349,18 +349,19 @@ impl Service {
     ) -> Result<()> {
         self.db
             .create_device(user_id, device_id, token, initial_device_display_name)
+            .await
     }
 
     /// Removes a device from a user.
-    pub fn remove_device(&self, user_id: &UserId, device_id: &DeviceId) -> Result<()> {
-        self.db.remove_device(user_id, device_id)
+    pub async fn remove_device(&self, user_id: &UserId, device_id: &DeviceId) -> Result<()> {
+        self.db.remove_device(user_id, device_id).await
     }
 
     /// Returns an iterator over all device ids of this user.
     pub fn all_device_ids<'a>(
         &'a self,
         user_id: &UserId,
-    ) -> impl Iterator<Item = Result<OwnedDeviceId>> + 'a {
+    ) -> impl Send + Iterator<Item = Result<OwnedDeviceId>> + 'a {
         self.db.all_device_ids(user_id)
     }
 
@@ -369,7 +370,7 @@ impl Service {
         self.db.set_token(user_id, device_id, token)
     }
 
-    pub fn add_one_time_key(
+    pub async fn add_one_time_key(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -378,19 +379,22 @@ impl Service {
     ) -> Result<()> {
         self.db
             .add_one_time_key(user_id, device_id, one_time_key_key, one_time_key_value)
+            .await
     }
 
     pub fn last_one_time_keys_update(&self, user_id: &UserId) -> Result<u64> {
         self.db.last_one_time_keys_update(user_id)
     }
 
-    pub fn take_one_time_key(
+    pub async fn take_one_time_key(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
         key_algorithm: &DeviceKeyAlgorithm,
     ) -> Result<Option<(OwnedDeviceKeyId, Raw<OneTimeKey>)>> {
-        self.db.take_one_time_key(user_id, device_id, key_algorithm)
+        self.db
+            .take_one_time_key(user_id, device_id, key_algorithm)
+            .await
     }
 
     pub fn count_one_time_keys(
@@ -401,16 +405,18 @@ impl Service {
         self.db.count_one_time_keys(user_id, device_id)
     }
 
-    pub fn add_device_keys(
+    pub async fn add_device_keys(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
         device_keys: &Raw<DeviceKeys>,
     ) -> Result<()> {
-        self.db.add_device_keys(user_id, device_id, device_keys)
+        self.db
+            .add_device_keys(user_id, device_id, device_keys)
+            .await
     }
 
-    pub fn add_cross_signing_keys(
+    pub async fn add_cross_signing_keys(
         &self,
         user_id: &UserId,
         master_key: &Raw<CrossSigningKey>,
@@ -418,23 +424,27 @@ impl Service {
         user_signing_key: &Option<Raw<CrossSigningKey>>,
         notify: bool,
     ) -> Result<()> {
-        self.db.add_cross_signing_keys(
-            user_id,
-            master_key,
-            self_signing_key,
-            user_signing_key,
-            notify,
-        )
+        self.db
+            .add_cross_signing_keys(
+                user_id,
+                master_key,
+                self_signing_key,
+                user_signing_key,
+                notify,
+            )
+            .await
     }
 
-    pub fn sign_key(
+    pub async fn sign_key(
         &self,
         target_id: &UserId,
         key_id: &str,
         signature: (String, String),
         sender_id: &UserId,
     ) -> Result<()> {
-        self.db.sign_key(target_id, key_id, signature, sender_id)
+        self.db
+            .sign_key(target_id, key_id, signature, sender_id)
+            .await
     }
 
     pub fn keys_changed<'a>(
@@ -446,8 +456,8 @@ impl Service {
         self.db.keys_changed(user_or_room_id, from, to)
     }
 
-    pub fn mark_device_key_update(&self, user_id: &UserId) -> Result<()> {
-        self.db.mark_device_key_update(user_id)
+    pub async fn mark_device_key_update(&self, user_id: &UserId) -> Result<()> {
+        self.db.mark_device_key_update(user_id).await
     }
 
     pub fn get_device_keys(
@@ -501,7 +511,7 @@ impl Service {
         self.db.get_user_signing_key(user_id)
     }
 
-    pub fn add_to_device_event(
+    pub async fn add_to_device_event(
         &self,
         sender: &UserId,
         target_user_id: &UserId,
@@ -509,13 +519,15 @@ impl Service {
         event_type: &str,
         content: serde_json::Value,
     ) -> Result<()> {
-        self.db.add_to_device_event(
-            sender,
-            target_user_id,
-            target_device_id,
-            event_type,
-            content,
-        )
+        self.db
+            .add_to_device_event(
+                sender,
+                target_user_id,
+                target_device_id,
+                event_type,
+                content,
+            )
+            .await
     }
 
     pub fn get_to_device_events(
@@ -535,13 +547,15 @@ impl Service {
         self.db.remove_to_device_events(user_id, device_id, until)
     }
 
-    pub fn update_device_metadata(
+    pub async fn update_device_metadata(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
         device: &Device,
     ) -> Result<()> {
-        self.db.update_device_metadata(user_id, device_id, device)
+        self.db
+            .update_device_metadata(user_id, device_id, device)
+            .await
     }
 
     /// Get device metadata.
@@ -565,10 +579,10 @@ impl Service {
     }
 
     /// Deactivate account
-    pub fn deactivate_account(&self, user_id: &UserId) -> Result<()> {
+    pub async fn deactivate_account(&self, user_id: &UserId) -> Result<()> {
         // Remove all associated devices
         for device_id in self.all_device_ids(user_id) {
-            self.remove_device(user_id, &device_id?)?;
+            self.remove_device(user_id, &device_id?).await?;
         }
 
         // Set the password to "" to indicate a deactivated account. Hashes will never result in an

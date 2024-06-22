@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, mem::size_of};
 
+use async_trait::async_trait;
 use ruma::{
     api::client::{device::Device, error::ErrorKind, filter::FilterDefinition},
     encryption::{CrossSigningKey, DeviceKeys, OneTimeKey},
@@ -17,6 +18,7 @@ use crate::{
     services, utils, Error, Result,
 };
 
+#[async_trait]
 impl service::users::Data for KeyValueDatabase {
     /// Check if a user has an account on this homeserver.
     fn exists(&self, user_id: &UserId) -> Result<bool> {
@@ -192,7 +194,7 @@ impl service::users::Data for KeyValueDatabase {
     }
 
     /// Adds a new device to a user.
-    fn create_device(
+    async fn create_device(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -207,7 +209,8 @@ impl service::users::Data for KeyValueDatabase {
         userdeviceid.extend_from_slice(device_id.as_bytes());
 
         self.userid_devicelistversion
-            .increment(user_id.as_bytes())?;
+            .increment(user_id.as_bytes())
+            .await?;
 
         self.userdeviceid_metadata.insert(
             &userdeviceid,
@@ -226,7 +229,7 @@ impl service::users::Data for KeyValueDatabase {
     }
 
     /// Removes a device from a user.
-    fn remove_device(&self, user_id: &UserId, device_id: &DeviceId) -> Result<()> {
+    async fn remove_device(&self, user_id: &UserId, device_id: &DeviceId) -> Result<()> {
         let mut userdeviceid = user_id.as_bytes().to_vec();
         userdeviceid.push(0xff);
         userdeviceid.extend_from_slice(device_id.as_bytes());
@@ -248,7 +251,8 @@ impl service::users::Data for KeyValueDatabase {
         // TODO: Remove onetimekeys
 
         self.userid_devicelistversion
-            .increment(user_id.as_bytes())?;
+            .increment(user_id.as_bytes())
+            .await?;
 
         self.userdeviceid_metadata.remove(&userdeviceid)?;
 
@@ -304,7 +308,7 @@ impl service::users::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn add_one_time_key(
+    async fn add_one_time_key(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -335,7 +339,7 @@ impl service::users::Data for KeyValueDatabase {
 
         self.userid_lastonetimekeyupdate.insert(
             user_id.as_bytes(),
-            &services().globals.next_count()?.to_be_bytes(),
+            &services().globals.next_count().await?.to_be_bytes(),
         )?;
 
         Ok(())
@@ -352,7 +356,7 @@ impl service::users::Data for KeyValueDatabase {
             .unwrap_or(Ok(0))
     }
 
-    fn take_one_time_key(
+    async fn take_one_time_key(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -368,7 +372,7 @@ impl service::users::Data for KeyValueDatabase {
 
         self.userid_lastonetimekeyupdate.insert(
             user_id.as_bytes(),
-            &services().globals.next_count()?.to_be_bytes(),
+            &services().globals.next_count().await?.to_be_bytes(),
         )?;
 
         self.onetimekeyid_onetimekeys
@@ -423,7 +427,7 @@ impl service::users::Data for KeyValueDatabase {
         Ok(counts)
     }
 
-    fn add_device_keys(
+    async fn add_device_keys(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -438,12 +442,12 @@ impl service::users::Data for KeyValueDatabase {
             &serde_json::to_vec(&device_keys).expect("DeviceKeys::to_vec always works"),
         )?;
 
-        self.mark_device_key_update(user_id)?;
+        self.mark_device_key_update(user_id).await?;
 
         Ok(())
     }
 
-    fn add_cross_signing_keys(
+    async fn add_cross_signing_keys(
         &self,
         user_id: &UserId,
         master_key: &Raw<CrossSigningKey>,
@@ -532,13 +536,13 @@ impl service::users::Data for KeyValueDatabase {
         }
 
         if notify {
-            self.mark_device_key_update(user_id)?;
+            self.mark_device_key_update(user_id).await?;
         }
 
         Ok(())
     }
 
-    fn sign_key(
+    async fn sign_key(
         &self,
         target_id: &UserId,
         key_id: &str,
@@ -574,7 +578,7 @@ impl service::users::Data for KeyValueDatabase {
             &serde_json::to_vec(&cross_signing_key).expect("CrossSigningKey::to_vec always works"),
         )?;
 
-        self.mark_device_key_update(target_id)?;
+        self.mark_device_key_update(target_id).await?;
 
         Ok(())
     }
@@ -623,8 +627,8 @@ impl service::users::Data for KeyValueDatabase {
         )
     }
 
-    fn mark_device_key_update(&self, user_id: &UserId) -> Result<()> {
-        let count = services().globals.next_count()?.to_be_bytes();
+    async fn mark_device_key_update(&self, user_id: &UserId) -> Result<()> {
+        let count = services().globals.next_count().await?.to_be_bytes();
         for room_id in services()
             .rooms
             .state_cache
@@ -761,7 +765,7 @@ impl service::users::Data for KeyValueDatabase {
             })
     }
 
-    fn add_to_device_event(
+    async fn add_to_device_event(
         &self,
         sender: &UserId,
         target_user_id: &UserId,
@@ -773,7 +777,7 @@ impl service::users::Data for KeyValueDatabase {
         key.push(0xff);
         key.extend_from_slice(target_device_id.as_bytes());
         key.push(0xff);
-        key.extend_from_slice(&services().globals.next_count()?.to_be_bytes());
+        key.extend_from_slice(&services().globals.next_count().await?.to_be_bytes());
 
         let mut json = serde_json::Map::new();
         json.insert("type".to_owned(), event_type.to_owned().into());
@@ -843,7 +847,7 @@ impl service::users::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn update_device_metadata(
+    async fn update_device_metadata(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -857,7 +861,8 @@ impl service::users::Data for KeyValueDatabase {
         assert!(self.userdeviceid_metadata.get(&userdeviceid)?.is_some());
 
         self.userid_devicelistversion
-            .increment(user_id.as_bytes())?;
+            .increment(user_id.as_bytes())
+            .await?;
 
         self.userdeviceid_metadata.insert(
             &userdeviceid,

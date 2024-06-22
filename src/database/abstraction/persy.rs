@@ -63,6 +63,7 @@ impl PersyTree {
     }
 }
 
+#[async_trait]
 impl KvTree for PersyTree {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
         let result = self
@@ -160,7 +161,7 @@ impl KvTree for PersyTree {
         }
     }
 
-    fn increment(&self, key: &[u8]) -> Result<Vec<u8>> {
+    async fn increment(&self, key: &[u8]) -> Result<Vec<u8>> {
         self.increment_batch(&mut Some(key.to_owned()).into_iter())?;
         Ok(self.get(key)?.unwrap())
     }

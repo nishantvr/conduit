@@ -218,17 +218,20 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
         .set_displayname(&user_id, Some(displayname.clone()))?;
 
     // Initial account data
-    services().account_data.update(
-        None,
-        &user_id,
-        GlobalAccountDataEventType::PushRules.to_string().into(),
-        &serde_json::to_value(ruma::events::push_rules::PushRulesEvent {
-            content: ruma::events::push_rules::PushRulesEventContent {
-                global: push::Ruleset::server_default(&user_id),
-            },
-        })
-        .expect("to json always works"),
-    )?;
+    services()
+        .account_data
+        .update(
+            None,
+            &user_id,
+            GlobalAccountDataEventType::PushRules.to_string().into(),
+            &serde_json::to_value(ruma::events::push_rules::PushRulesEvent {
+                content: ruma::events::push_rules::PushRulesEventContent {
+                    global: push::Ruleset::server_default(&user_id),
+                },
+            })
+            .expect("to json always works"),
+        )
+        .await?;
 
     // Inhibit login does not work for guests
     if !is_guest && body.inhibit_login {
@@ -253,12 +256,15 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
     let token = utils::random_string(TOKEN_LENGTH);
 
     // Create device for this account
-    services().users.create_device(
-        &user_id,
-        &device_id,
-        &token,
-        body.initial_device_display_name.clone(),
-    )?;
+    services()
+        .users
+        .create_device(
+            &user_id,
+            &device_id,
+            &token,
+            body.initial_device_display_name.clone(),
+        )
+        .await?;
 
     info!("New user {} registered on this server.", user_id);
     if body.appservice_info.is_none() && !is_guest {
@@ -359,7 +365,7 @@ pub async fn change_password_route(
             .filter_map(|id| id.ok())
             .filter(|id| id != sender_device)
         {
-            services().users.remove_device(sender_user, &id)?;
+            services().users.remove_device(sender_user, &id).await?;
         }
     }
 
@@ -438,7 +444,7 @@ pub async fn deactivate_route(
     client_server::leave_all_rooms(sender_user).await?;
 
     // Remove devices and mark account as deactivated
-    services().users.deactivate_account(sender_user)?;
+    services().users.deactivate_account(sender_user).await?;
 
     info!("User {} deactivated their account.", sender_user);
     services()

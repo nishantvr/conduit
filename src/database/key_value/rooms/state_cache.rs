@@ -1,5 +1,6 @@
 use std::{collections::HashSet, sync::Arc};
 
+use async_trait::async_trait;
 use ruma::{
     events::{AnyStrippedStateEvent, AnySyncStateEvent},
     serde::Raw,
@@ -12,6 +13,7 @@ use crate::{
     services, utils, Error, Result,
 };
 
+#[async_trait]
 impl service::rooms::state_cache::Data for KeyValueDatabase {
     fn mark_as_once_joined(&self, user_id: &UserId, room_id: &RoomId) -> Result<()> {
         let mut userroom_id = user_id.as_bytes().to_vec();
@@ -39,7 +41,7 @@ impl service::rooms::state_cache::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn mark_as_invited(
+    async fn mark_as_invited(
         &self,
         user_id: &UserId,
         room_id: &RoomId,
@@ -60,7 +62,7 @@ impl service::rooms::state_cache::Data for KeyValueDatabase {
         )?;
         self.roomuserid_invitecount.insert(
             &roomuser_id,
-            &services().globals.next_count()?.to_be_bytes(),
+            &services().globals.next_count().await?.to_be_bytes(),
         )?;
         self.userroomid_joined.remove(&userroom_id)?;
         self.roomuserid_joined.remove(&roomuser_id)?;
@@ -70,7 +72,7 @@ impl service::rooms::state_cache::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn mark_as_left(&self, user_id: &UserId, room_id: &RoomId) -> Result<()> {
+    async fn mark_as_left(&self, user_id: &UserId, room_id: &RoomId) -> Result<()> {
         let mut roomuser_id = room_id.as_bytes().to_vec();
         roomuser_id.push(0xff);
         roomuser_id.extend_from_slice(user_id.as_bytes());
@@ -85,7 +87,7 @@ impl service::rooms::state_cache::Data for KeyValueDatabase {
         )?; // TODO
         self.roomuserid_leftcount.insert(
             &roomuser_id,
-            &services().globals.next_count()?.to_be_bytes(),
+            &services().globals.next_count().await?.to_be_bytes(),
         )?;
         self.userroomid_joined.remove(&userroom_id)?;
         self.roomuserid_joined.remove(&roomuser_id)?;

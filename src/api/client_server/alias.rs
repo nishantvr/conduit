@@ -57,7 +57,8 @@ pub async fn create_alias_route(
     services()
         .rooms
         .alias
-        .set_alias(&body.room_alias, &body.room_id, sender_user)?;
+        .set_alias(&body.room_alias, &body.room_id, sender_user)
+        .await?;
 
     Ok(create_alias::v3::Response::new())
 }

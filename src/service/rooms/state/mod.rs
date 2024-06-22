@@ -80,14 +80,11 @@ impl Service {
                         Err(_) => continue,
                     };
 
-                    services().rooms.state_cache.update_membership(
-                        room_id,
-                        &user_id,
-                        membership,
-                        &pdu.sender,
-                        None,
-                        false,
-                    )?;
+                    services()
+                        .rooms
+                        .state_cache
+                        .update_membership(room_id, &user_id, membership, &pdu.sender, None, false)
+                        .await?;
                 }
                 TimelineEventType::SpaceChild => {
                     services()
@@ -115,7 +112,7 @@ impl Service {
     /// This adds all current state events (not including the incoming event)
     /// to `stateid_pduid` and adds the incoming event to `eventid_statehash`.
     #[tracing::instrument(skip(self, state_ids_compressed))]
-    pub fn set_event_state(
+    pub async fn set_event_state(
         &self,
         event_id: &EventId,
         room_id: &RoomId,
@@ -124,7 +121,8 @@ impl Service {
         let shorteventid = services()
             .rooms
             .short
-            .get_or_create_shorteventid(event_id)?;
+            .get_or_create_shorteventid(event_id)
+            .await?;
 
         let previous_shortstatehash = self.db.get_room_shortstatehash(room_id)?;
 
@@ -138,7 +136,8 @@ impl Service {
         let (shortstatehash, already_existed) = services()
             .rooms
             .short
-            .get_or_create_shortstatehash(&state_hash)?;
+            .get_or_create_shortstatehash(&state_hash)
+            .await?;
 
         if !already_existed {
             let states_parents = previous_shortstatehash.map_or_else(
@@ -187,11 +186,12 @@ impl Service {
     /// This adds all current state events (not including the incoming event)
     /// to `stateid_pduid` and adds the incoming event to `eventid_statehash`.
     #[tracing::instrument(skip(self, new_pdu))]
-    pub fn append_to_state(&self, new_pdu: &PduEvent) -> Result<u64> {
+    pub async fn append_to_state(&self, new_pdu: &PduEvent) -> Result<u64> {
         let shorteventid = services()
             .rooms
             .short
-            .get_or_create_shorteventid(&new_pdu.event_id)?;
+            .get_or_create_shorteventid(&new_pdu.event_id)
+            .await?;
 
         let previous_shortstatehash = self.get_room_shortstatehash(&new_pdu.room_id)?;
 
@@ -213,12 +213,14 @@ impl Service {
             let shortstatekey = services()
                 .rooms
                 .short
-                .get_or_create_shortstatekey(&new_pdu.kind.to_string().into(), state_key)?;
+                .get_or_create_shortstatekey(&new_pdu.kind.to_string().into(), state_key)
+                .await?;
 
             let new = services()
                 .rooms
                 .state_compressor
-                .compress_state_event(shortstatekey, &new_pdu.event_id)?;
+                .compress_state_event(shortstatekey, &new_pdu.event_id)
+                .await?;
 
             let replaces = states_parents
                 .last()
@@ -234,7 +236,7 @@ impl Service {
             }
 
             // TODO: statehash with deterministic inputs
-            let shortstatehash = services().globals.next_count()?;
+            let shortstatehash = services().globals.next_count().await?;
 
             let mut statediffnew = HashSet::new();
             statediffnew.insert(new);

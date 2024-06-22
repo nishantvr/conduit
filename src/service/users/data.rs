@@ -1,4 +1,5 @@
 use crate::Result;
+use async_trait::async_trait;
 use ruma::{
     api::client::{device::Device, filter::FilterDefinition},
     encryption::{CrossSigningKey, DeviceKeys, OneTimeKey},
@@ -9,6 +10,7 @@ use ruma::{
 };
 use std::collections::BTreeMap;
 
+#[async_trait]
 pub trait Data: Send + Sync {
     /// Check if a user has an account on this homeserver.
     fn exists(&self, user_id: &UserId) -> Result<bool>;
@@ -55,7 +57,7 @@ pub trait Data: Send + Sync {
     fn set_blurhash(&self, user_id: &UserId, blurhash: Option<String>) -> Result<()>;
 
     /// Adds a new device to a user.
-    fn create_device(
+    async fn create_device(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -64,7 +66,7 @@ pub trait Data: Send + Sync {
     ) -> Result<()>;
 
     /// Removes a device from a user.
-    fn remove_device(&self, user_id: &UserId, device_id: &DeviceId) -> Result<()>;
+    async fn remove_device(&self, user_id: &UserId, device_id: &DeviceId) -> Result<()>;
 
     /// Returns an iterator over all device ids of this user.
     fn all_device_ids<'a>(
@@ -75,7 +77,7 @@ pub trait Data: Send + Sync {
     /// Replaces the access token of one device.
     fn set_token(&self, user_id: &UserId, device_id: &DeviceId, token: &str) -> Result<()>;
 
-    fn add_one_time_key(
+    async fn add_one_time_key(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -85,7 +87,7 @@ pub trait Data: Send + Sync {
 
     fn last_one_time_keys_update(&self, user_id: &UserId) -> Result<u64>;
 
-    fn take_one_time_key(
+    async fn take_one_time_key(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
@@ -98,14 +100,14 @@ pub trait Data: Send + Sync {
         device_id: &DeviceId,
     ) -> Result<BTreeMap<DeviceKeyAlgorithm, UInt>>;
 
-    fn add_device_keys(
+    async fn add_device_keys(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,
         device_keys: &Raw<DeviceKeys>,
     ) -> Result<()>;
 
-    fn add_cross_signing_keys(
+    async fn add_cross_signing_keys(
         &self,
         user_id: &UserId,
         master_key: &Raw<CrossSigningKey>,
@@ -114,7 +116,7 @@ pub trait Data: Send + Sync {
         notify: bool,
     ) -> Result<()>;
 
-    fn sign_key(
+    async fn sign_key(
         &self,
         target_id: &UserId,
         key_id: &str,
@@ -129,7 +131,7 @@ pub trait Data: Send + Sync {
         to: Option<u64>,
     ) -> Box<dyn Send + Iterator<Item = Result<OwnedUserId>> + 'a>;
 
-    fn mark_device_key_update(&self, user_id: &UserId) -> Result<()>;
+    async fn mark_device_key_update(&self, user_id: &UserId) -> Result<()>;
 
     fn get_device_keys(
         &self,
@@ -167,7 +169,7 @@ pub trait Data: Send + Sync {
 
     fn get_user_signing_key(&self, user_id: &UserId) -> Result<Option<Raw<CrossSigningKey>>>;
 
-    fn add_to_device_event(
+    async fn add_to_device_event(
         &self,
         sender: &UserId,
         target_user_id: &UserId,
@@ -189,7 +191,7 @@ pub trait Data: Send + Sync {
         until: u64,
     ) -> Result<()>;
 
-    fn update_device_metadata(
+    async fn update_device_metadata(
         &self,
         user_id: &UserId,
         device_id: &DeviceId,

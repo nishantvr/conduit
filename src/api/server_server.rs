@@ -814,7 +814,8 @@ pub async fn send_transaction_message_route(
                                     .rooms
                                     .edus
                                     .read_receipt
-                                    .readreceipt_update(&user_id, &room_id, event)?;
+                                    .readreceipt_update(&user_id, &room_id, event)
+                                    .await?;
                             } else {
                                 // TODO fetch missing events
                                 debug!("No known event ids in read receipt: {:?}", user_updates);
@@ -853,7 +854,7 @@ pub async fn send_transaction_message_route(
             }
             Edu::DeviceListUpdate(DeviceListUpdateContent { user_id, .. }) => {
                 if user_id.server_name() == sender_servername {
-                    services().users.mark_device_key_update(&user_id)?;
+                    services().users.mark_device_key_update(&user_id).await?;
                 }
             }
             Edu::DirectToDevice(DirectDeviceContent {
@@ -873,37 +874,43 @@ pub async fn send_transaction_message_route(
                         for (target_device_id_maybe, event) in map {
                             match target_device_id_maybe {
                                 DeviceIdOrAllDevices::DeviceId(target_device_id) => {
-                                    services().users.add_to_device_event(
-                                        &sender,
-                                        target_user_id,
-                                        target_device_id,
-                                        &ev_type.to_string(),
-                                        event.deserialize_as().map_err(|e| {
-                                            warn!("To-Device event is invalid: {event:?} {e}");
-                                            Error::BadRequest(
-                                                ErrorKind::InvalidParam,
-                                                "Event is invalid",
-                                            )
-                                        })?,
-                                    )?
+                                    services()
+                                        .users
+                                        .add_to_device_event(
+                                            &sender,
+                                            target_user_id,
+                                            target_device_id,
+                                            &ev_type.to_string(),
+                                            event.deserialize_as().map_err(|e| {
+                                                warn!("To-Device event is invalid: {event:?} {e}");
+                                                Error::BadRequest(
+                                                    ErrorKind::InvalidParam,
+                                                    "Event is invalid",
+                                                )
+                                            })?,
+                                        )
+                                        .await?
                                 }
 
                                 DeviceIdOrAllDevices::AllDevices => {
                                     for target_device_id in
                                         services().users.all_device_ids(target_user_id)
                                     {
-                                        services().users.add_to_device_event(
-                                            &sender,
-                                            target_user_id,
-                                            &target_device_id?,
-                                            &ev_type.to_string(),
-                                            event.deserialize_as().map_err(|_| {
-                                                Error::BadRequest(
-                                                    ErrorKind::InvalidParam,
-                                                    "Event is invalid",
-                                                )
-                                            })?,
-                                        )?;
+                                        services()
+                                            .users
+                                            .add_to_device_event(
+                                                &sender,
+                                                target_user_id,
+                                                &target_device_id?,
+                                                &ev_type.to_string(),
+                                                event.deserialize_as().map_err(|_| {
+                                                    Error::BadRequest(
+                                                        ErrorKind::InvalidParam,
+                                                        "Event is invalid",
+                                                    )
+                                                })?,
+                                            )
+                                            .await?;
                                     }
                                 }
                             }
@@ -923,13 +930,16 @@ pub async fn send_transaction_message_route(
             }) => {
                 if user_id.server_name() == sender_servername {
                     if let Some(master_key) = master_key {
-                        services().users.add_cross_signing_keys(
-                            &user_id,
-                            &master_key,
-                            &self_signing_key,
-                            &None,
-                            true,
-                        )?;
+                        services()
+                            .users
+                            .add_cross_signing_keys(
+                                &user_id,
+                                &master_key,
+                                &self_signing_key,
+                                &None,
+                                true,
+                            )
+                            .await?;
                     }
                 }
             }
@@ -1438,18 +1448,22 @@ pub async fn create_join_event_template_route(
     })
     .expect("member event is valid value");
 
-    let (_pdu, mut pdu_json) = services().rooms.timeline.create_hash_and_sign_event(
-        PduBuilder {
-            event_type: TimelineEventType::RoomMember,
-            content,
-            unsigned: None,
-            state_key: Some(body.user_id.to_string()),
-            redacts: None,
-        },
-        &body.user_id,
-        &body.room_id,
-        &state_lock,
-    )?;
+    let (_pdu, mut pdu_json) = services()
+        .rooms
+        .timeline
+        .create_hash_and_sign_event(
+            PduBuilder {
+                event_type: TimelineEventType::RoomMember,
+                content,
+                unsigned: None,
+                state_key: Some(body.user_id.to_string()),
+                redacts: None,
+            },
+            &body.user_id,
+            &body.room_id,
+            &state_lock,
+        )
+        .await?;
 
     drop(state_lock);
 
@@ -1581,7 +1595,7 @@ async fn create_join_event(
         .filter_map(|r| r.ok())
         .filter(|server| &**server != services().globals.server_name());
 
-    services().sending.send_pdu(servers, &pdu_id)?;
+    services().sending.send_pdu(servers, &pdu_id).await?;
 
     Ok(create_join_event::v1::RoomState {
         auth_chain: auth_chain_ids
@@ -1738,14 +1752,18 @@ pub async fn create_invite_route(
         .state_cache
         .server_in_room(services().globals.server_name(), &body.room_id)?
     {
-        services().rooms.state_cache.update_membership(
-            &body.room_id,
-            &invited_user,
-            MembershipState::Invite,
-            &sender,
-            Some(invite_state),
-            true,
-        )?;
+        services()
+            .rooms
+            .state_cache
+            .update_membership(
+                &body.room_id,
+                &invited_user,
+                MembershipState::Invite,
+                &sender,
+                Some(invite_state),
+                true,
+            )
+            .await?;
     }
 
     Ok(create_invite::v2::Response {

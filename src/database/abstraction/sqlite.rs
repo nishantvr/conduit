@@ -166,6 +166,7 @@ impl SqliteTable {
     }
 }
 
+#[async_trait]
 impl KvTree for SqliteTable {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
         self.get_with_guard(self.engine.read_lock(), key)
@@ -268,7 +269,7 @@ impl KvTree for SqliteTable {
         Box::new(rx.into_iter())
     }
 
-    fn increment(&self, key: &[u8]) -> Result<Vec<u8>> {
+    async fn increment(&self, key: &[u8]) -> Result<Vec<u8>> {
         let guard = self.engine.write_lock();
 
         let old = self.get_with_guard(&guard, key)?;
@@ -295,7 +296,7 @@ impl KvTree for SqliteTable {
         self.watchers.watch(prefix)
     }
 
-    fn clear(&self) -> Result<()> {
+    async fn clear(&self) -> Result<()> {
         debug!("clear: running");
         self.engine
             .write_lock()

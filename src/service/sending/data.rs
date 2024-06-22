@@ -1,9 +1,11 @@
+use async_trait::async_trait;
 use ruma::ServerName;
 
 use crate::Result;
 
 use super::{OutgoingKind, SendingEventType};
 
+#[async_trait]
 pub trait Data: Send + Sync {
     #[allow(clippy::type_complexity)]
     fn active_requests<'a>(
@@ -16,7 +18,7 @@ pub trait Data: Send + Sync {
     fn delete_active_request(&self, key: Vec<u8>) -> Result<()>;
     fn delete_all_active_requests_for(&self, outgoing_kind: &OutgoingKind) -> Result<()>;
     fn delete_all_requests_for(&self, outgoing_kind: &OutgoingKind) -> Result<()>;
-    fn queue_requests(
+    async fn queue_requests(
         &self,
         requests: &[(&OutgoingKind, SendingEventType)],
     ) -> Result<Vec<Vec<u8>>>;

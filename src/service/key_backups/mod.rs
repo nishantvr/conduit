@@ -14,25 +14,27 @@ pub struct Service {
 }
 
 impl Service {
-    pub fn create_backup(
+    pub async fn create_backup(
         &self,
         user_id: &UserId,
         backup_metadata: &Raw<BackupAlgorithm>,
     ) -> Result<String> {
-        self.db.create_backup(user_id, backup_metadata)
+        self.db.create_backup(user_id, backup_metadata).await
     }
 
     pub fn delete_backup(&self, user_id: &UserId, version: &str) -> Result<()> {
         self.db.delete_backup(user_id, version)
     }
 
-    pub fn update_backup(
+    pub async fn update_backup(
         &self,
         user_id: &UserId,
         version: &str,
         backup_metadata: &Raw<BackupAlgorithm>,
     ) -> Result<String> {
-        self.db.update_backup(user_id, version, backup_metadata)
+        self.db
+            .update_backup(user_id, version, backup_metadata)
+            .await
     }
 
     pub fn get_latest_backup_version(&self, user_id: &UserId) -> Result<Option<String>> {
@@ -54,7 +56,7 @@ impl Service {
         self.db.get_backup(user_id, version)
     }
 
-    pub fn add_key(
+    pub async fn add_key(
         &self,
         user_id: &UserId,
         version: &str,
@@ -64,6 +66,7 @@ impl Service {
     ) -> Result<()> {
         self.db
             .add_key(user_id, version, room_id, session_id, key_data)
+            .await
     }
 
     pub fn count_keys(&self, user_id: &UserId, version: &str) -> Result<usize> {

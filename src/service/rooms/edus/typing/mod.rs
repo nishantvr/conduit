@@ -23,7 +23,7 @@ impl Service {
         self.last_typing_update
             .write()
             .await
-            .insert(room_id.to_owned(), services().globals.next_count()?);
+            .insert(room_id.to_owned(), services().globals.next_count().await?);
         let _ = self.typing_update_sender.send(room_id.to_owned());
         Ok(())
     }
@@ -39,7 +39,7 @@ impl Service {
         self.last_typing_update
             .write()
             .await
-            .insert(room_id.to_owned(), services().globals.next_count()?);
+            .insert(room_id.to_owned(), services().globals.next_count().await?);
         let _ = self.typing_update_sender.send(room_id.to_owned());
         Ok(())
     }
@@ -80,7 +80,7 @@ impl Service {
             self.last_typing_update
                 .write()
                 .await
-                .insert(room_id.to_owned(), services().globals.next_count()?);
+                .insert(room_id.to_owned(), services().globals.next_count().await?);
             let _ = self.typing_update_sender.send(room_id.to_owned());
         }
         Ok(())

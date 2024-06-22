@@ -11,8 +11,8 @@ pub struct Service {
 }
 
 impl Service {
-    pub fn get_or_create_shorteventid(&self, event_id: &EventId) -> Result<u64> {
-        self.db.get_or_create_shorteventid(event_id)
+    pub async fn get_or_create_shorteventid(&self, event_id: &EventId) -> Result<u64> {
+        self.db.get_or_create_shorteventid(event_id).await
     }
 
     pub fn get_shortstatekey(
@@ -23,12 +23,14 @@ impl Service {
         self.db.get_shortstatekey(event_type, state_key)
     }
 
-    pub fn get_or_create_shortstatekey(
+    pub async fn get_or_create_shortstatekey(
         &self,
         event_type: &StateEventType,
         state_key: &str,
     ) -> Result<u64> {
-        self.db.get_or_create_shortstatekey(event_type, state_key)
+        self.db
+            .get_or_create_shortstatekey(event_type, state_key)
+            .await
     }
 
     pub fn get_eventid_from_short(&self, shorteventid: u64) -> Result<Arc<EventId>> {
@@ -40,15 +42,15 @@ impl Service {
     }
 
     /// Returns (shortstatehash, already_existed)
-    pub fn get_or_create_shortstatehash(&self, state_hash: &[u8]) -> Result<(u64, bool)> {
-        self.db.get_or_create_shortstatehash(state_hash)
+    pub async fn get_or_create_shortstatehash(&self, state_hash: &[u8]) -> Result<(u64, bool)> {
+        self.db.get_or_create_shortstatehash(state_hash).await
     }
 
     pub fn get_shortroomid(&self, room_id: &RoomId) -> Result<Option<u64>> {
         self.db.get_shortroomid(room_id)
     }
 
-    pub fn get_or_create_shortroomid(&self, room_id: &RoomId) -> Result<u64> {
-        self.db.get_or_create_shortroomid(room_id)
+    pub async fn get_or_create_shortroomid(&self, room_id: &RoomId) -> Result<u64> {
+        self.db.get_or_create_shortroomid(room_id).await
     }
 }

@@ -89,7 +89,7 @@ impl Service {
         }
     }
 
-    pub fn compress_state_event(
+    pub async fn compress_state_event(
         &self,
         shortstatekey: u64,
         event_id: &EventId,
@@ -99,7 +99,8 @@ impl Service {
             &services()
                 .rooms
                 .short
-                .get_or_create_shorteventid(event_id)?
+                .get_or_create_shorteventid(event_id)
+                .await?
                 .to_be_bytes(),
         );
         Ok(v.try_into().expect("we checked the size above"))
@@ -257,7 +258,7 @@ impl Service {
 
     /// Returns the new shortstatehash, and the state diff from the previous room state
     #[allow(clippy::type_complexity)]
-    pub fn save_state(
+    pub async fn save_state(
         &self,
         room_id: &RoomId,
         new_state_ids_compressed: Arc<HashSet<CompressedStateEvent>>,
@@ -278,7 +279,8 @@ impl Service {
         let (new_shortstatehash, already_existed) = services()
             .rooms
             .short
-            .get_or_create_shortstatehash(&state_hash)?;
+            .get_or_create_shortstatehash(&state_hash)
+            .await?;
 
         if Some(new_shortstatehash) == previous_shortstatehash {
             return Ok((

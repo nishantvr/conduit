@@ -20,8 +20,8 @@ pub const LAST_CHECK_FOR_UPDATES_COUNT: &[u8] = b"u";
 
 #[async_trait]
 impl service::globals::Data for KeyValueDatabase {
-    fn next_count(&self) -> Result<u64> {
-        utils::u64_from_bytes(&self.global.increment(COUNTER)?)
+    async fn next_count(&self) -> Result<u64> {
+        utils::u64_from_bytes(&self.global.increment(COUNTER).await?)
             .map_err(|_| Error::bad_database("Count has invalid bytes."))
     }
 
