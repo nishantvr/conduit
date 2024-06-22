@@ -139,11 +139,11 @@ impl service::globals::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn cleanup(&self) -> Result<()> {
-        self._db.cleanup()
+    async fn cleanup(&self) -> Result<()> {
+        self._db.cleanup().await
     }
 
-    fn memory_usage(&self) -> String {
+    async fn memory_usage(&self) -> String {
         let pdu_cache = self.pdu_cache.lock().unwrap().len();
         let shorteventid_cache = self.shorteventid_cache.lock().unwrap().len();
         let auth_chain_cache = self.auth_chain_cache.lock().unwrap().len();
@@ -164,7 +164,7 @@ our_real_users_cache: {our_real_users_cache}
 appservice_in_room_cache: {appservice_in_room_cache}
 lasttimelinecount_cache: {lasttimelinecount_cache}\n"
         );
-        if let Ok(db_stats) = self._db.memory_usage() {
+        if let Ok(db_stats) = self._db.memory_usage().await {
             response += &db_stats;
         }
 

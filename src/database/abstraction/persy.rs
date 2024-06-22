@@ -5,6 +5,7 @@ use crate::{
     },
     Result,
 };
+use async_trait::async_trait;
 use persy::{ByteVec, OpenOptions, Persy, Transaction, TransactionConfig, ValueMode};
 
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -15,8 +16,9 @@ pub struct Engine {
     persy: Persy,
 }
 
+#[async_trait]
 impl KeyValueDatabaseEngine for Arc<Engine> {
-    fn open(config: &Config) -> Result<Self> {
+    async fn open(config: &Config) -> Result<Self> {
         let mut cfg = persy::Config::new();
         cfg.change_cache_size((config.db_cache_capacity_mb * 1024.0 * 1024.0) as u64);
 
@@ -27,7 +29,7 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
         Ok(Arc::new(Engine { persy }))
     }
 
-    fn open_tree(&self, name: &'static str) -> Result<Arc<dyn KvTree>> {
+    async fn open_tree(&self, name: &'static str) -> Result<Arc<dyn KvTree>> {
         // Create if it doesn't exist
         if !self.persy.exists_index(name)? {
             let mut tx = self.persy.begin()?;
@@ -42,7 +44,7 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
         }))
     }
 
-    fn flush(&self) -> Result<()> {
+    async fn flush(&self) -> Result<()> {
         Ok(())
     }
 }

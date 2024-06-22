@@ -522,7 +522,7 @@ impl Service {
             }
             AdminCommand::MemoryUsage => {
                 let response1 = services().memory_usage().await;
-                let response2 = services().globals.db.memory_usage();
+                let response2 = services().globals.db.memory_usage().await;
 
                 RoomMessageEventContent::text_plain(format!(
                     "Services:\n{response1}\n\nDatabase:\n{response2}"

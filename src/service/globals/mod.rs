@@ -281,8 +281,8 @@ impl Service {
         self.db.watch(user_id, device_id).await
     }
 
-    pub fn cleanup(&self) -> Result<()> {
-        self.db.cleanup()
+    pub async fn cleanup(&self) -> Result<()> {
+        self.db.cleanup().await
     }
 
     pub fn server_name(&self) -> &ServerName {
