@@ -589,10 +589,11 @@ impl Service {
                     })?;
 
                 if let Some(state_key) = &prev_pdu.state_key {
-                    let shortstatekey = services().rooms.short.get_or_create_shortstatekey(
-                        &prev_pdu.kind.to_string().into(),
-                        state_key,
-                    )?;
+                    let shortstatekey = services()
+                        .rooms
+                        .short
+                        .get_or_create_shortstatekey(&prev_pdu.kind.to_string().into(), state_key)
+                        .await?;
 
                     state.insert(shortstatekey, Arc::from(prev_event));
                     // Now it's the state after the pdu
@@ -640,10 +641,14 @@ impl Service {
                         .await?;
 
                     if let Some(state_key) = &prev_event.state_key {
-                        let shortstatekey = services().rooms.short.get_or_create_shortstatekey(
-                            &prev_event.kind.to_string().into(),
-                            state_key,
-                        )?;
+                        let shortstatekey = services()
+                            .rooms
+                            .short
+                            .get_or_create_shortstatekey(
+                                &prev_event.kind.to_string().into(),
+                                state_key,
+                            )
+                            .await?;
                         leaf_state.insert(shortstatekey, Arc::from(&*prev_event.event_id));
                         // Now it's the state after the pdu
                     }
@@ -677,34 +682,38 @@ impl Service {
 
                 let lock = services().globals.stateres_mutex.lock();
 
-                let result =
+                let new_state =
                     state_res::resolve(room_version_id, &fork_states, auth_chain_sets, |id| {
                         let res = services().rooms.timeline.get_pdu(id);
                         if let Err(e) = &res {
                             error!("LOOK AT ME Failed to fetch event: {}", e);
                         }
                         res.ok().flatten()
-                    });
+                    })
+                    .map_err(|e| {
+                        warn!("State resolution on prev events failed, either an event could not be found or deserialization: {}", e);
+                        e
+                    })
+                    .ok();
                 drop(lock);
 
-                state_at_incoming_event = match result {
-                    Ok(new_state) => Some(
-                        new_state
-                            .into_iter()
-                            .map(|((event_type, state_key), event_id)| {
-                                let shortstatekey =
-                                    services().rooms.short.get_or_create_shortstatekey(
-                                        &event_type.to_string().into(),
-                                        &state_key,
-                                    )?;
-                                Ok((shortstatekey, event_id))
-                            })
-                            .collect::<Result<_>>()?,
-                    ),
-                    Err(e) => {
-                        warn!("State resolution on prev events failed, either an event could not be found or deserialization: {}", e);
-                        None
+                state_at_incoming_event = match new_state {
+                    Some(new_state) => {
+                        let mut state_at_incoming_event = HashMap::with_capacity(new_state.len());
+                        for ((event_type, state_key), event_id) in new_state {
+                            let shortstatekey = services()
+                                .rooms
+                                .short
+                                .get_or_create_shortstatekey(
+                                    &event_type.to_string().into(),
+                                    &state_key,
+                                )
+                                .await?;
+                            state_at_incoming_event.insert(shortstatekey, event_id);
+                        }
+                        Some(state_at_incoming_event)
                     }
+                    None => None,
                 }
             }
         }
@@ -748,10 +757,11 @@ impl Service {
                             Error::bad_database("Found non-state pdu in state events.")
                         })?;
 
-                        let shortstatekey = services().rooms.short.get_or_create_shortstatekey(
-                            &pdu.kind.to_string().into(),
-                            &state_key,
-                        )?;
+                        let shortstatekey = services()
+                            .rooms
+                            .short
+                            .get_or_create_shortstatekey(&pdu.kind.to_string().into(), &state_key)
+                            .await?;
 
                         match state.entry(shortstatekey) {
                             hash_map::Entry::Vacant(v) => {
@@ -915,17 +925,17 @@ impl Service {
         });
 
         debug!("Compressing state at event");
-        let state_ids_compressed = Arc::new(
-            state_at_incoming_event
-                .iter()
-                .map(|(shortstatekey, id)| {
-                    services()
-                        .rooms
-                        .state_compressor
-                        .compress_state_event(*shortstatekey, id)
-                })
-                .collect::<Result<_>>()?,
-        );
+        let mut state_ids_compressed = HashSet::new();
+        for (shortstatekey, id) in &state_at_incoming_event {
+            state_ids_compressed.insert(
+                services()
+                    .rooms
+                    .state_compressor
+                    .compress_state_event(*shortstatekey, id)
+                    .await?,
+            );
+        }
+        let state_ids_compressed = Arc::new(state_ids_compressed);
 
         if incoming_pdu.state_key.is_some() {
             debug!("Preparing for stateres to derive new room state");
@@ -933,10 +943,11 @@ impl Service {
             // We also add state after incoming event to the fork states
             let mut state_after = state_at_incoming_event.clone();
             if let Some(state_key) = &incoming_pdu.state_key {
-                let shortstatekey = services().rooms.short.get_or_create_shortstatekey(
-                    &incoming_pdu.kind.to_string().into(),
-                    state_key,
-                )?;
+                let shortstatekey = services()
+                    .rooms
+                    .short
+                    .get_or_create_shortstatekey(&incoming_pdu.kind.to_string().into(), state_key)
+                    .await?;
 
                 state_after.insert(shortstatekey, Arc::from(&*incoming_pdu.event_id));
             }
@@ -951,7 +962,8 @@ impl Service {
             let (sstatehash, new, removed) = services()
                 .rooms
                 .state_compressor
-                .save_state(room_id, new_room_state)?;
+                .save_state(room_id, new_room_state)
+                .await?;
 
             services()
                 .rooms
@@ -1078,35 +1090,32 @@ impl Service {
         };
 
         let lock = services().globals.stateres_mutex.lock();
-        let state = match state_res::resolve(
+        let state = state_res::resolve(
             room_version_id,
             &fork_states,
             auth_chain_sets,
             fetch_event,
-        ) {
-            Ok(new_state) => new_state,
-            Err(_) => {
-                return Err(Error::bad_database("State resolution failed, either an event could not be found or deserialization"));
-            }
-        };
+        ).map_err(|_| Error::bad_database("State resolution failed, either an event could not be found or deserialization"))?;
 
         drop(lock);
 
         debug!("State resolution done. Compressing state");
 
-        let new_room_state = state
-            .into_iter()
-            .map(|((event_type, state_key), event_id)| {
-                let shortstatekey = services()
-                    .rooms
-                    .short
-                    .get_or_create_shortstatekey(&event_type.to_string().into(), &state_key)?;
+        let mut new_room_state = HashSet::new();
+        for ((event_type, state_key), event_id) in state {
+            let shortstatekey = services()
+                .rooms
+                .short
+                .get_or_create_shortstatekey(&event_type.to_string().into(), &state_key)
+                .await?;
+            new_room_state.insert(
                 services()
                     .rooms
                     .state_compressor
                     .compress_state_event(shortstatekey, &event_id)
-            })
-            .collect::<Result<_>>()?;
+                    .await?,
+            );
+        }
 
         Ok(Arc::new(new_room_state))
     }

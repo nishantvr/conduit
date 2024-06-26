@@ -1,9 +1,11 @@
+use async_trait::async_trait;
 use ruma::{OwnedRoomId, OwnedUserId, RoomId, UserId};
 
 use crate::{database::KeyValueDatabase, service, services, utils, Error, Result};
 
+#[async_trait]
 impl service::rooms::user::Data for KeyValueDatabase {
-    fn reset_notification_counts(&self, user_id: &UserId, room_id: &RoomId) -> Result<()> {
+    async fn reset_notification_counts(&self, user_id: &UserId, room_id: &RoomId) -> Result<()> {
         let mut userroom_id = user_id.as_bytes().to_vec();
         userroom_id.push(0xff);
         userroom_id.extend_from_slice(room_id.as_bytes());
@@ -18,7 +20,7 @@ impl service::rooms::user::Data for KeyValueDatabase {
 
         self.roomuserid_lastnotificationread.insert(
             &roomuser_id,
-            &services().globals.next_count()?.to_be_bytes(),
+            &services().globals.next_count().await?.to_be_bytes(),
         )?;
 
         Ok(())
@@ -111,7 +113,7 @@ impl service::rooms::user::Data for KeyValueDatabase {
     fn get_shared_rooms<'a>(
         &'a self,
         users: Vec<OwnedUserId>,
-    ) -> Result<Box<dyn Iterator<Item = Result<OwnedRoomId>> + 'a>> {
+    ) -> Result<Box<dyn Send + Iterator<Item = Result<OwnedRoomId>> + 'a>> {
         let iterators = users.into_iter().map(move |user_id| {
             let mut prefix = user_id.as_bytes().to_vec();
             prefix.push(0xff);

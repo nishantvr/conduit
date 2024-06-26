@@ -703,7 +703,11 @@ async fn join_room_by_id_helper(
             }
         }
 
-        services().rooms.short.get_or_create_shortroomid(room_id)?;
+        services()
+            .rooms
+            .short
+            .get_or_create_shortroomid(room_id)
+            .await?;
 
         info!("Parsing join event");
         let parsed_join_pdu = PduEvent::from_id_val(event_id, join_event.clone())
@@ -744,7 +748,8 @@ async fn join_room_by_id_helper(
                 let shortstatekey = services()
                     .rooms
                     .short
-                    .get_or_create_shortstatekey(&pdu.kind.to_string().into(), state_key)?;
+                    .get_or_create_shortstatekey(&pdu.kind.to_string().into(), state_key)
+                    .await?;
                 state.insert(shortstatekey, pdu.event_id.clone());
             }
         }
@@ -781,8 +786,8 @@ async fn join_room_by_id_helper(
                             &services()
                                 .rooms
                                 .short
-                                .get_or_create_shortstatekey(&k.to_string().into(), s)
-                                .ok()?,
+                                .get_shortstatekey(&k.to_string().into(), s)
+                                .ok()??,
                         )?,
                     )
                     .ok()?
@@ -801,20 +806,23 @@ async fn join_room_by_id_helper(
         }
 
         info!("Saving state from send_join");
-        let (statehash_before_join, new, removed) = services().rooms.state_compressor.save_state(
-            room_id,
-            Arc::new(
-                state
-                    .into_iter()
-                    .map(|(k, id)| {
+        let (statehash_before_join, new, removed) = services()
+            .rooms
+            .state_compressor
+            .save_state(room_id, {
+                let mut new_state = HashSet::new();
+                for (k, id) in state {
+                    new_state.insert(
                         services()
                             .rooms
                             .state_compressor
                             .compress_state_event(k, &id)
-                    })
-                    .collect::<Result<_>>()?,
-            ),
-        )?;
+                            .await?,
+                    );
+                }
+                Arc::new(new_state)
+            })
+            .await?;
 
         services()
             .rooms
@@ -827,7 +835,11 @@ async fn join_room_by_id_helper(
 
         // We append to state before appending the pdu, so we don't have a moment in time with the
         // pdu without it's state. This is okay because append_pdu can't fail.
-        let statehash_after_join = services().rooms.state.append_to_state(&parsed_join_pdu)?;
+        let statehash_after_join = services()
+            .rooms
+            .state
+            .append_to_state(&parsed_join_pdu)
+            .await?;
 
         info!("Appending new room join event");
         services()
@@ -1253,18 +1265,22 @@ pub(crate) async fn invite_helper<'a>(
             })
             .expect("member event is valid value");
 
-            let (pdu, pdu_json) = services().rooms.timeline.create_hash_and_sign_event(
-                PduBuilder {
-                    event_type: TimelineEventType::RoomMember,
-                    content,
-                    unsigned: None,
-                    state_key: Some(user_id.to_string()),
-                    redacts: None,
-                },
-                sender_user,
-                room_id,
-                &state_lock,
-            )?;
+            let (pdu, pdu_json) = services()
+                .rooms
+                .timeline
+                .create_hash_and_sign_event(
+                    PduBuilder {
+                        event_type: TimelineEventType::RoomMember,
+                        content,
+                        unsigned: None,
+                        state_key: Some(user_id.to_string()),
+                        redacts: None,
+                    },
+                    sender_user,
+                    room_id,
+                    &state_lock,
+                )
+                .await?;
 
             let invite_room_state = services().rooms.state.calculate_invite_state(&pdu)?;
 
@@ -1335,7 +1351,7 @@ pub(crate) async fn invite_helper<'a>(
             .filter_map(|r| r.ok())
             .filter(|server| &**server != services().globals.server_name());
 
-        services().sending.send_pdu(servers, &pdu_id)?;
+        services().sending.send_pdu(servers, &pdu_id).await?;
     } else {
         if !services()
             .rooms
@@ -1442,14 +1458,18 @@ pub async fn leave_room(user_id: &UserId, room_id: &RoomId, reason: Option<Strin
             )?;
 
         // We always drop the invite, we can't rely on other servers
-        services().rooms.state_cache.update_membership(
-            room_id,
-            user_id,
-            MembershipState::Leave,
-            user_id,
-            last_state,
-            true,
-        )?;
+        services()
+            .rooms
+            .state_cache
+            .update_membership(
+                room_id,
+                user_id,
+                MembershipState::Leave,
+                user_id,
+                last_state,
+                true,
+            )
+            .await?;
     } else {
         let mutex_state = Arc::clone(
             services()
@@ -1473,14 +1493,18 @@ pub async fn leave_room(user_id: &UserId, room_id: &RoomId, reason: Option<Strin
             None => {
                 error!("Trying to leave a room you are not a member of.");
 
-                services().rooms.state_cache.update_membership(
-                    room_id,
-                    user_id,
-                    MembershipState::Leave,
-                    user_id,
-                    None,
-                    true,
-                )?;
+                services()
+                    .rooms
+                    .state_cache
+                    .update_membership(
+                        room_id,
+                        user_id,
+                        MembershipState::Leave,
+                        user_id,
+                        None,
+                        true,
+                    )
+                    .await?;
                 return Ok(());
             }
             Some(e) => e,

@@ -54,7 +54,11 @@ pub async fn create_room_route(
 
     let room_id = RoomId::new(services().globals.server_name());
 
-    services().rooms.short.get_or_create_shortroomid(&room_id)?;
+    services()
+        .rooms
+        .short
+        .get_or_create_shortroomid(&room_id)
+        .await?;
 
     let mutex_state = Arc::clone(
         services()
@@ -488,7 +492,8 @@ pub async fn create_room_route(
         services()
             .rooms
             .alias
-            .set_alias(&alias, &room_id, sender_user)?;
+            .set_alias(&alias, &room_id, sender_user)
+            .await?;
     }
 
     if body.visibility == room::Visibility::Public {
@@ -600,7 +605,8 @@ pub async fn upgrade_room_route(
     services()
         .rooms
         .short
-        .get_or_create_shortroomid(&replacement_room)?;
+        .get_or_create_shortroomid(&replacement_room)
+        .await?;
 
     let mutex_state = Arc::clone(
         services()
@@ -818,7 +824,8 @@ pub async fn upgrade_room_route(
         services()
             .rooms
             .alias
-            .set_alias(&alias, &replacement_room, sender_user)?;
+            .set_alias(&alias, &replacement_room, sender_user)
+            .await?;
     }
 
     // Get the old room power levels

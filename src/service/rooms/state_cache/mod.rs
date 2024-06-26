@@ -25,7 +25,7 @@ pub struct Service {
 impl Service {
     /// Update current membership data.
     #[tracing::instrument(skip(self, last_state))]
-    pub fn update_membership(
+    pub async fn update_membership(
         &self,
         room_id: &RoomId,
         user_id: &UserId,
@@ -103,6 +103,7 @@ impl Service {
                                     RoomAccountDataEventType::Tag,
                                     &tag_event?,
                                 )
+                                .await
                                 .ok();
                         };
 
@@ -132,13 +133,16 @@ impl Service {
                             }
 
                             if room_ids_updated {
-                                services().account_data.update(
-                                    None,
-                                    user_id,
-                                    GlobalAccountDataEventType::Direct.to_string().into(),
-                                    &serde_json::to_value(&direct_event)
-                                        .expect("to json always works"),
-                                )?;
+                                services()
+                                    .account_data
+                                    .update(
+                                        None,
+                                        user_id,
+                                        GlobalAccountDataEventType::Direct.to_string().into(),
+                                        &serde_json::to_value(&direct_event)
+                                            .expect("to json always works"),
+                                    )
+                                    .await?;
                             }
                         };
                     }
@@ -176,10 +180,12 @@ impl Service {
                     return Ok(());
                 }
 
-                self.db.mark_as_invited(user_id, room_id, last_state)?;
+                self.db
+                    .mark_as_invited(user_id, room_id, last_state)
+                    .await?;
             }
             MembershipState::Leave | MembershipState::Ban => {
-                self.db.mark_as_left(user_id, room_id)?;
+                self.db.mark_as_left(user_id, room_id).await?;
             }
             _ => {}
         }

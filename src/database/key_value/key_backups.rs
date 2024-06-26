@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use async_trait::async_trait;
 use ruma::{
     api::client::{
         backup::{BackupAlgorithm, KeyBackupData, RoomKeyBackup},
@@ -11,13 +12,14 @@ use ruma::{
 
 use crate::{database::KeyValueDatabase, service, services, utils, Error, Result};
 
+#[async_trait]
 impl service::key_backups::Data for KeyValueDatabase {
-    fn create_backup(
+    async fn create_backup(
         &self,
         user_id: &UserId,
         backup_metadata: &Raw<BackupAlgorithm>,
     ) -> Result<String> {
-        let version = services().globals.next_count()?.to_string();
+        let version = services().globals.next_count().await?.to_string();
 
         let mut key = user_id.as_bytes().to_vec();
         key.push(0xff);
@@ -28,7 +30,7 @@ impl service::key_backups::Data for KeyValueDatabase {
             &serde_json::to_vec(backup_metadata).expect("BackupAlgorithm::to_vec always works"),
         )?;
         self.backupid_etag
-            .insert(&key, &services().globals.next_count()?.to_be_bytes())?;
+            .insert(&key, &services().globals.next_count().await?.to_be_bytes())?;
         Ok(version)
     }
 
@@ -49,7 +51,7 @@ impl service::key_backups::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn update_backup(
+    async fn update_backup(
         &self,
         user_id: &UserId,
         version: &str,
@@ -69,7 +71,7 @@ impl service::key_backups::Data for KeyValueDatabase {
         self.backupid_algorithm
             .insert(&key, backup_metadata.json().get().as_bytes())?;
         self.backupid_etag
-            .insert(&key, &services().globals.next_count()?.to_be_bytes())?;
+            .insert(&key, &services().globals.next_count().await?.to_be_bytes())?;
         Ok(version.to_owned())
     }
 
@@ -138,7 +140,7 @@ impl service::key_backups::Data for KeyValueDatabase {
             })
     }
 
-    fn add_key(
+    async fn add_key(
         &self,
         user_id: &UserId,
         version: &str,
@@ -158,7 +160,7 @@ impl service::key_backups::Data for KeyValueDatabase {
         }
 
         self.backupid_etag
-            .insert(&key, &services().globals.next_count()?.to_be_bytes())?;
+            .insert(&key, &services().globals.next_count().await?.to_be_bytes())?;
 
         key.push(0xff);
         key.extend_from_slice(room_id.as_bytes());

@@ -1,14 +1,16 @@
 use std::collections::HashMap;
 
 use crate::Result;
+use async_trait::async_trait;
 use ruma::{events::presence::PresenceEvent, OwnedUserId, RoomId, UserId};
 
+#[async_trait]
 pub trait Data: Send + Sync {
     /// Adds a presence event which will be saved until a new event replaces it.
     ///
     /// Note: This method takes a RoomId because presence updates are always bound to rooms to
     /// make sure users outside these rooms can't see them.
-    fn update_presence(
+    async fn update_presence(
         &self,
         user_id: &UserId,
         room_id: &RoomId,

@@ -258,8 +258,8 @@ impl Service {
     }
 
     #[tracing::instrument(skip(self))]
-    pub fn next_count(&self) -> Result<u64> {
-        self.db.next_count()
+    pub async fn next_count(&self) -> Result<u64> {
+        self.db.next_count().await
     }
 
     #[tracing::instrument(skip(self))]
@@ -281,8 +281,8 @@ impl Service {
         self.db.watch(user_id, device_id).await
     }
 
-    pub fn cleanup(&self) -> Result<()> {
-        self.db.cleanup()
+    pub async fn cleanup(&self) -> Result<()> {
+        self.db.cleanup().await
     }
 
     pub fn server_name(&self) -> &ServerName {

@@ -1,9 +1,11 @@
 use crate::Result;
+use async_trait::async_trait;
 use ruma::{events::receipt::ReceiptEvent, serde::Raw, OwnedUserId, RoomId, UserId};
 
+#[async_trait]
 pub trait Data: Send + Sync {
     /// Replaces the previous read receipt.
-    fn readreceipt_update(
+    async fn readreceipt_update(
         &self,
         user_id: &UserId,
         room_id: &RoomId,
@@ -17,7 +19,8 @@ pub trait Data: Send + Sync {
         room_id: &RoomId,
         since: u64,
     ) -> Box<
-        dyn Iterator<
+        dyn Send
+            + Iterator<
                 Item = Result<(
                     OwnedUserId,
                     u64,
@@ -27,7 +30,7 @@ pub trait Data: Send + Sync {
     >;
 
     /// Sets a private read marker at `count`.
-    fn private_read_set(&self, room_id: &RoomId, user_id: &UserId, count: u64) -> Result<()>;
+    async fn private_read_set(&self, room_id: &RoomId, user_id: &UserId, count: u64) -> Result<()>;
 
     /// Returns the private read marker.
     fn private_read_get(&self, room_id: &RoomId, user_id: &UserId) -> Result<Option<u64>>;

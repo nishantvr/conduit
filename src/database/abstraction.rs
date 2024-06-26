@@ -1,6 +1,7 @@
 use super::Config;
 use crate::Result;
 
+use async_trait::async_trait;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 #[cfg(feature = "sled")]
@@ -26,20 +27,22 @@ pub mod persy;
 ))]
 pub mod watchers;
 
+#[async_trait]
 pub trait KeyValueDatabaseEngine: Send + Sync {
-    fn open(config: &Config) -> Result<Self>
+    async fn open(config: &Config) -> Result<Self>
     where
         Self: Sized;
-    fn open_tree(&self, name: &'static str) -> Result<Arc<dyn KvTree>>;
-    fn flush(&self) -> Result<()>;
-    fn cleanup(&self) -> Result<()> {
+    async fn open_tree(&self, name: &'static str) -> Result<Arc<dyn KvTree>>;
+    async fn flush(&self) -> Result<()>;
+    async fn cleanup(&self) -> Result<()> {
         Ok(())
     }
-    fn memory_usage(&self) -> Result<String> {
+    async fn memory_usage(&self) -> Result<String> {
         Ok("Current database engine does not support memory usage reporting.".to_owned())
     }
 }
 
+#[async_trait]
 pub trait KvTree: Send + Sync {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>>;
 
@@ -48,25 +51,25 @@ pub trait KvTree: Send + Sync {
 
     fn remove(&self, key: &[u8]) -> Result<()>;
 
-    fn iter<'a>(&'a self) -> Box<dyn Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a>;
+    fn iter<'a>(&'a self) -> Box<dyn Send + Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a>;
 
     fn iter_from<'a>(
         &'a self,
         from: &[u8],
         backwards: bool,
-    ) -> Box<dyn Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a>;
+    ) -> Box<dyn Send + Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a>;
 
-    fn increment(&self, key: &[u8]) -> Result<Vec<u8>>;
+    async fn increment(&self, key: &[u8]) -> Result<Vec<u8>>;
     fn increment_batch(&self, iter: &mut dyn Iterator<Item = Vec<u8>>) -> Result<()>;
 
     fn scan_prefix<'a>(
         &'a self,
         prefix: Vec<u8>,
-    ) -> Box<dyn Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a>;
+    ) -> Box<dyn Send + Iterator<Item = (Vec<u8>, Vec<u8>)> + 'a>;
 
     fn watch_prefix<'a>(&'a self, prefix: &[u8]) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
-    fn clear(&self) -> Result<()> {
+    async fn clear(&self) -> Result<()> {
         for (key, _) in self.iter() {
             self.remove(&key)?;
         }

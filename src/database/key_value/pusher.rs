@@ -60,7 +60,7 @@ impl service::pusher::Data for KeyValueDatabase {
     fn get_pushkeys<'a>(
         &'a self,
         sender: &UserId,
-    ) -> Box<dyn Iterator<Item = Result<String>> + 'a> {
+    ) -> Box<dyn Send + Iterator<Item = Result<String>> + 'a> {
         let mut prefix = sender.as_bytes().to_vec();
         prefix.push(0xff);
 

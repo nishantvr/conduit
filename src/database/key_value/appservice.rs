@@ -36,7 +36,7 @@ impl service::appservice::Data for KeyValueDatabase {
             .transpose()
     }
 
-    fn iter_ids<'a>(&'a self) -> Result<Box<dyn Iterator<Item = Result<String>> + 'a>> {
+    fn iter_ids<'a>(&'a self) -> Result<Box<dyn Send + Iterator<Item = Result<String>> + 'a>> {
         Ok(Box::new(self.id_appserviceregistrations.iter().map(
             |(id, _)| {
                 utils::string_from_bytes(&id).map_err(|_| {

@@ -1,13 +1,15 @@
 use std::collections::HashMap;
 
+use async_trait::async_trait;
 use ruma::{
     events::presence::PresenceEvent, presence::PresenceState, OwnedUserId, RoomId, UInt, UserId,
 };
 
 use crate::{database::KeyValueDatabase, service, services, utils, Error, Result};
 
+#[async_trait]
 impl service::rooms::edus::presence::Data for KeyValueDatabase {
-    fn update_presence(
+    async fn update_presence(
         &self,
         user_id: &UserId,
         room_id: &RoomId,
@@ -15,7 +17,7 @@ impl service::rooms::edus::presence::Data for KeyValueDatabase {
     ) -> Result<()> {
         // TODO: Remove old entry? Or maybe just wipe completely from time to time?
 
-        let count = services().globals.next_count()?.to_be_bytes();
+        let count = services().globals.next_count().await?.to_be_bytes();
 
         let mut presence_id = room_id.as_bytes().to_vec();
         presence_id.push(0xff);

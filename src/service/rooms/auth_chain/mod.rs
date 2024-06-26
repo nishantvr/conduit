@@ -36,7 +36,11 @@ impl Service {
 
         let mut i = 0;
         for id in starting_events {
-            let short = services().rooms.short.get_or_create_shorteventid(&id)?;
+            let short = services()
+                .rooms
+                .short
+                .get_or_create_shorteventid(&id)
+                .await?;
             let bucket_id = (short % NUM_BUCKETS as u64) as usize;
             buckets[bucket_id].insert((short, id.clone()));
             i += 1;
@@ -80,7 +84,7 @@ impl Service {
                     chunk_cache.extend(cached.iter().copied());
                 } else {
                     misses2 += 1;
-                    let auth_chain = Arc::new(self.get_auth_chain_inner(room_id, &event_id)?);
+                    let auth_chain = Arc::new(self.get_auth_chain_inner(room_id, &event_id).await?);
                     services()
                         .rooms
                         .auth_chain
@@ -125,7 +129,11 @@ impl Service {
     }
 
     #[tracing::instrument(skip(self, event_id))]
-    fn get_auth_chain_inner(&self, room_id: &RoomId, event_id: &EventId) -> Result<HashSet<u64>> {
+    async fn get_auth_chain_inner(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+    ) -> Result<HashSet<u64>> {
         let mut todo = vec![Arc::from(event_id)];
         let mut found = HashSet::new();
 
@@ -142,7 +150,8 @@ impl Service {
                         let sauthevent = services()
                             .rooms
                             .short
-                            .get_or_create_shorteventid(auth_event)?;
+                            .get_or_create_shorteventid(auth_event)
+                            .await?;
 
                         if !found.contains(&sauthevent) {
                             found.insert(sauthevent);

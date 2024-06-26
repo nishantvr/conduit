@@ -370,10 +370,13 @@ impl Service {
     }
 
     #[tracing::instrument(skip(self, pdu_id, user, pushkey))]
-    pub fn send_push_pdu(&self, pdu_id: &[u8], user: &UserId, pushkey: String) -> Result<()> {
+    pub async fn send_push_pdu(&self, pdu_id: &[u8], user: &UserId, pushkey: String) -> Result<()> {
         let outgoing_kind = OutgoingKind::Push(user.to_owned(), pushkey);
         let event = SendingEventType::Pdu(pdu_id.to_owned());
-        let keys = self.db.queue_requests(&[(&outgoing_kind, event.clone())])?;
+        let keys = self
+            .db
+            .queue_requests(&[(&outgoing_kind, event.clone())])
+            .await?;
         self.sender
             .send((outgoing_kind, event, keys.into_iter().next().unwrap()))
             .unwrap();
@@ -382,7 +385,7 @@ impl Service {
     }
 
     #[tracing::instrument(skip(self, servers, pdu_id))]
-    pub fn send_pdu<I: Iterator<Item = OwnedServerName>>(
+    pub async fn send_pdu<I: Iterator<Item = OwnedServerName>>(
         &self,
         servers: I,
         pdu_id: &[u8],
@@ -396,12 +399,15 @@ impl Service {
                 )
             })
             .collect::<Vec<_>>();
-        let keys = self.db.queue_requests(
-            &requests
-                .iter()
-                .map(|(o, e)| (o, e.clone()))
-                .collect::<Vec<_>>(),
-        )?;
+        let keys = self
+            .db
+            .queue_requests(
+                &requests
+                    .iter()
+                    .map(|(o, e)| (o, e.clone()))
+                    .collect::<Vec<_>>(),
+            )
+            .await?;
         for ((outgoing_kind, event), key) in requests.into_iter().zip(keys) {
             self.sender
                 .send((outgoing_kind.to_owned(), event, key))
@@ -412,7 +418,7 @@ impl Service {
     }
 
     #[tracing::instrument(skip(self, server, serialized))]
-    pub fn send_reliable_edu(
+    pub async fn send_reliable_edu(
         &self,
         server: &ServerName,
         serialized: Vec<u8>,
@@ -420,7 +426,10 @@ impl Service {
     ) -> Result<()> {
         let outgoing_kind = OutgoingKind::Normal(server.to_owned());
         let event = SendingEventType::Edu(serialized);
-        let keys = self.db.queue_requests(&[(&outgoing_kind, event.clone())])?;
+        let keys = self
+            .db
+            .queue_requests(&[(&outgoing_kind, event.clone())])
+            .await?;
         self.sender
             .send((outgoing_kind, event, keys.into_iter().next().unwrap()))
             .unwrap();
@@ -429,10 +438,13 @@ impl Service {
     }
 
     #[tracing::instrument(skip(self))]
-    pub fn send_pdu_appservice(&self, appservice_id: String, pdu_id: Vec<u8>) -> Result<()> {
+    pub async fn send_pdu_appservice(&self, appservice_id: String, pdu_id: Vec<u8>) -> Result<()> {
         let outgoing_kind = OutgoingKind::Appservice(appservice_id);
         let event = SendingEventType::Pdu(pdu_id);
-        let keys = self.db.queue_requests(&[(&outgoing_kind, event.clone())])?;
+        let keys = self
+            .db
+            .queue_requests(&[(&outgoing_kind, event.clone())])
+            .await?;
         self.sender
             .send((outgoing_kind, event, keys.into_iter().next().unwrap()))
             .unwrap();

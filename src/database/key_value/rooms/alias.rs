@@ -1,3 +1,4 @@
+use async_trait::async_trait;
 use ruma::{
     api::client::error::ErrorKind, OwnedRoomAliasId, OwnedRoomId, OwnedUserId, RoomAliasId, RoomId,
     UserId,
@@ -5,8 +6,14 @@ use ruma::{
 
 use crate::{database::KeyValueDatabase, service, services, utils, Error, Result};
 
+#[async_trait]
 impl service::rooms::alias::Data for KeyValueDatabase {
-    fn set_alias(&self, alias: &RoomAliasId, room_id: &RoomId, user_id: &UserId) -> Result<()> {
+    async fn set_alias(
+        &self,
+        alias: &RoomAliasId,
+        room_id: &RoomId,
+        user_id: &UserId,
+    ) -> Result<()> {
         // Comes first as we don't want a stuck alias
         self.alias_userid
             .insert(alias.alias().as_bytes(), user_id.as_bytes())?;
@@ -14,7 +21,7 @@ impl service::rooms::alias::Data for KeyValueDatabase {
             .insert(alias.alias().as_bytes(), room_id.as_bytes())?;
         let mut aliasid = room_id.as_bytes().to_vec();
         aliasid.push(0xff);
-        aliasid.extend_from_slice(&services().globals.next_count()?.to_be_bytes());
+        aliasid.extend_from_slice(&services().globals.next_count().await?.to_be_bytes());
         self.aliasid_alias.insert(&aliasid, alias.as_bytes())?;
         Ok(())
     }
@@ -52,7 +59,7 @@ impl service::rooms::alias::Data for KeyValueDatabase {
     fn local_aliases_for_room<'a>(
         &'a self,
         room_id: &RoomId,
-    ) -> Box<dyn Iterator<Item = Result<OwnedRoomAliasId>> + 'a> {
+    ) -> Box<dyn Send + Iterator<Item = Result<OwnedRoomAliasId>> + 'a> {
         let mut prefix = room_id.as_bytes().to_vec();
         prefix.push(0xff);
 

@@ -19,14 +19,14 @@ pub struct Service {
 impl Service {
     /// Places one event in the account data of the user and removes the previous entry.
     #[tracing::instrument(skip(self, room_id, user_id, event_type, data))]
-    pub fn update(
+    pub async fn update(
         &self,
         room_id: Option<&RoomId>,
         user_id: &UserId,
         event_type: RoomAccountDataEventType,
         data: &serde_json::Value,
     ) -> Result<()> {
-        self.db.update(room_id, user_id, event_type, data)
+        self.db.update(room_id, user_id, event_type, data).await
     }
 
     /// Searches the account data for a specific kind.

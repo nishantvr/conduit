@@ -57,7 +57,8 @@ pub async fn update_device_route(
 
     services()
         .users
-        .update_device_metadata(sender_user, &body.device_id, &device)?;
+        .update_device_metadata(sender_user, &body.device_id, &device)
+        .await?;
 
     Ok(update_device::v3::Response {})
 }
@@ -109,7 +110,8 @@ pub async fn delete_device_route(
 
     services()
         .users
-        .remove_device(sender_user, &body.device_id)?;
+        .remove_device(sender_user, &body.device_id)
+        .await?;
 
     Ok(delete_device::v3::Response {})
 }
@@ -162,7 +164,10 @@ pub async fn delete_devices_route(
     }
 
     for device_id in &body.devices {
-        services().users.remove_device(sender_user, device_id)?
+        services()
+            .users
+            .remove_device(sender_user, device_id)
+            .await?
     }
 
     Ok(delete_devices::v3::Response {})

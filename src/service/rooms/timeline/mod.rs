@@ -267,20 +267,22 @@ impl Service {
         );
         let insert_lock = mutex_insert.lock().await;
 
-        let count1 = services().globals.next_count()?;
+        let count1 = services().globals.next_count().await?;
         // Mark as read first so the sending client doesn't get a notification even if appending
         // fails
         services()
             .rooms
             .edus
             .read_receipt
-            .private_read_set(&pdu.room_id, &pdu.sender, count1)?;
+            .private_read_set(&pdu.room_id, &pdu.sender, count1)
+            .await?;
         services()
             .rooms
             .user
-            .reset_notification_counts(&pdu.sender, &pdu.room_id)?;
+            .reset_notification_counts(&pdu.sender, &pdu.room_id)
+            .await?;
 
-        let count2 = services().globals.next_count()?;
+        let count2 = services().globals.next_count().await?;
         let mut pdu_id = shortroomid.to_be_bytes().to_vec();
         pdu_id.extend_from_slice(&count2.to_be_bytes());
 
@@ -373,7 +375,10 @@ impl Service {
             }
 
             for push_key in services().pusher.get_pushkeys(user) {
-                services().sending.send_push_pdu(&pdu_id, user, push_key?)?;
+                services()
+                    .sending
+                    .send_push_pdu(&pdu_id, user, push_key?)
+                    .await?;
             }
         }
 
@@ -460,14 +465,18 @@ impl Service {
 
                     // Update our membership info, we do this here incase a user is invited
                     // and immediately leaves we need the DB to record the invite event for auth
-                    services().rooms.state_cache.update_membership(
-                        &pdu.room_id,
-                        &target_user_id,
-                        content.membership,
-                        &pdu.sender,
-                        invite_state,
-                        true,
-                    )?;
+                    services()
+                        .rooms
+                        .state_cache
+                        .update_membership(
+                            &pdu.room_id,
+                            &target_user_id,
+                            content.membership,
+                            &pdu.sender,
+                            invite_state,
+                            true,
+                        )
+                        .await?;
                 }
             }
             TimelineEventType::RoomMessage => {
@@ -578,7 +587,8 @@ impl Service {
             {
                 services()
                     .sending
-                    .send_pdu_appservice(appservice.registration.id.clone(), pdu_id.clone())?;
+                    .send_pdu_appservice(appservice.registration.id.clone(), pdu_id.clone())
+                    .await?;
                 continue;
             }
 
@@ -592,10 +602,10 @@ impl Service {
                 {
                     let appservice_uid = appservice.registration.sender_localpart.as_str();
                     if state_key_uid == appservice_uid {
-                        services().sending.send_pdu_appservice(
-                            appservice.registration.id.clone(),
-                            pdu_id.clone(),
-                        )?;
+                        services()
+                            .sending
+                            .send_pdu_appservice(appservice.registration.id.clone(), pdu_id.clone())
+                            .await?;
                         continue;
                     }
                 }
@@ -645,14 +655,15 @@ impl Service {
             {
                 services()
                     .sending
-                    .send_pdu_appservice(appservice.registration.id.clone(), pdu_id.clone())?;
+                    .send_pdu_appservice(appservice.registration.id.clone(), pdu_id.clone())
+                    .await?;
             }
         }
 
         Ok(pdu_id)
     }
 
-    pub fn create_hash_and_sign_event(
+    pub async fn create_hash_and_sign_event(
         &self,
         pdu_builder: PduBuilder,
         sender: &UserId,
@@ -827,7 +838,8 @@ impl Service {
         let _shorteventid = services()
             .rooms
             .short
-            .get_or_create_shorteventid(&pdu.event_id)?;
+            .get_or_create_shorteventid(&pdu.event_id)
+            .await?;
 
         Ok((pdu, pdu_json))
     }
@@ -842,8 +854,9 @@ impl Service {
         room_id: &RoomId,
         state_lock: &MutexGuard<'_, ()>, // Take mutex guard to make sure users get the room state mutex
     ) -> Result<Arc<EventId>> {
-        let (pdu, pdu_json) =
-            self.create_hash_and_sign_event(pdu_builder, sender, room_id, state_lock)?;
+        let (pdu, pdu_json) = self
+            .create_hash_and_sign_event(pdu_builder, sender, room_id, state_lock)
+            .await?;
 
         if let Some(admin_room) = services().admin.get_admin_room()? {
             if admin_room == room_id {
@@ -986,7 +999,7 @@ impl Service {
 
         // We append to state before appending the pdu, so we don't have a moment in time with the
         // pdu without it's state. This is okay because append_pdu can't fail.
-        let statehashid = services().rooms.state.append_to_state(&pdu)?;
+        let statehashid = services().rooms.state.append_to_state(&pdu).await?;
 
         let pdu_id = self
             .append_pdu(
@@ -1027,7 +1040,10 @@ impl Service {
         // Remove our server from the server list since it will be added to it by room_servers() and/or the if statement above
         servers.remove(services().globals.server_name());
 
-        services().sending.send_pdu(servers.into_iter(), &pdu_id)?;
+        services()
+            .sending
+            .send_pdu(servers.into_iter(), &pdu_id)
+            .await?;
 
         Ok(pdu.event_id)
     }
@@ -1046,11 +1062,11 @@ impl Service {
     ) -> Result<Option<Vec<u8>>> {
         // We append to state before appending the pdu, so we don't have a moment in time with the
         // pdu without it's state. This is okay because append_pdu can't fail.
-        services().rooms.state.set_event_state(
-            &pdu.event_id,
-            &pdu.room_id,
-            state_ids_compressed,
-        )?;
+        services()
+            .rooms
+            .state
+            .set_event_state(&pdu.event_id, &pdu.room_id, state_ids_compressed)
+            .await?;
 
         if soft_fail {
             services()
@@ -1264,7 +1280,7 @@ impl Service {
         );
         let insert_lock = mutex_insert.lock().await;
 
-        let count = services().globals.next_count()?;
+        let count = services().globals.next_count().await?;
         let mut pdu_id = shortroomid.to_be_bytes().to_vec();
         pdu_id.extend_from_slice(&0_u64.to_be_bytes());
         pdu_id.extend_from_slice(&(u64::MAX - count).to_be_bytes());

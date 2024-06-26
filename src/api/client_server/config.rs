@@ -26,15 +26,18 @@ pub async fn set_global_account_data_route(
 
     let event_type = body.event_type.to_string();
 
-    services().account_data.update(
-        None,
-        sender_user,
-        event_type.clone().into(),
-        &json!({
-            "type": event_type,
-            "content": data,
-        }),
-    )?;
+    services()
+        .account_data
+        .update(
+            None,
+            sender_user,
+            event_type.clone().into(),
+            &json!({
+                "type": event_type,
+                "content": data,
+            }),
+        )
+        .await?;
 
     Ok(set_global_account_data::v3::Response {})
 }
@@ -52,15 +55,18 @@ pub async fn set_room_account_data_route(
 
     let event_type = body.event_type.to_string();
 
-    services().account_data.update(
-        Some(&body.room_id),
-        sender_user,
-        event_type.clone().into(),
-        &json!({
-            "type": event_type,
-            "content": data,
-        }),
-    )?;
+    services()
+        .account_data
+        .update(
+            Some(&body.room_id),
+            sender_user,
+            event_type.clone().into(),
+            &json!({
+                "type": event_type,
+                "content": data,
+            }),
+        )
+        .await?;
 
     Ok(set_room_account_data::v3::Response {})
 }

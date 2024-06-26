@@ -1,14 +1,16 @@
 use std::collections::BTreeMap;
 
 use crate::Result;
+use async_trait::async_trait;
 use ruma::{
     api::client::backup::{BackupAlgorithm, KeyBackupData, RoomKeyBackup},
     serde::Raw,
     OwnedRoomId, RoomId, UserId,
 };
 
+#[async_trait]
 pub trait Data: Send + Sync {
-    fn create_backup(
+    async fn create_backup(
         &self,
         user_id: &UserId,
         backup_metadata: &Raw<BackupAlgorithm>,
@@ -16,7 +18,7 @@ pub trait Data: Send + Sync {
 
     fn delete_backup(&self, user_id: &UserId, version: &str) -> Result<()>;
 
-    fn update_backup(
+    async fn update_backup(
         &self,
         user_id: &UserId,
         version: &str,
@@ -30,7 +32,7 @@ pub trait Data: Send + Sync {
 
     fn get_backup(&self, user_id: &UserId, version: &str) -> Result<Option<Raw<BackupAlgorithm>>>;
 
-    fn add_key(
+    async fn add_key(
         &self,
         user_id: &UserId,
         version: &str,

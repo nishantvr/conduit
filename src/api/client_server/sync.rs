@@ -409,7 +409,8 @@ async fn sync_helper(
         let leave_shortstatekey = services()
             .rooms
             .short
-            .get_or_create_shortstatekey(&StateEventType::RoomMember, sender_user.as_str())?;
+            .get_or_create_shortstatekey(&StateEventType::RoomMember, sender_user.as_str())
+            .await?;
 
         left_state_ids.insert(leave_shortstatekey, left_event_id);
 
@@ -1234,7 +1235,7 @@ pub async fn sync_events_v4_route(
     // Setup watchers, so if there's no response, we can wait for them
     let watcher = services().globals.watch(&sender_user, &sender_device);
 
-    let next_batch = services().globals.next_count()?;
+    let next_batch = services().globals.next_count().await?;
 
     let globalsince = body
         .pos

@@ -1,3 +1,4 @@
+use async_trait::async_trait;
 use ruma::{ServerName, UserId};
 
 use crate::{
@@ -9,10 +10,12 @@ use crate::{
     services, utils, Error, Result,
 };
 
+#[async_trait]
 impl service::sending::Data for KeyValueDatabase {
     fn active_requests<'a>(
         &'a self,
-    ) -> Box<dyn Iterator<Item = Result<(Vec<u8>, OutgoingKind, SendingEventType)>> + 'a> {
+    ) -> Box<dyn Send + Iterator<Item = Result<(Vec<u8>, OutgoingKind, SendingEventType)>> + 'a>
+    {
         Box::new(
             self.servercurrentevent_data
                 .iter()
@@ -23,7 +26,7 @@ impl service::sending::Data for KeyValueDatabase {
     fn active_requests_for<'a>(
         &'a self,
         outgoing_kind: &OutgoingKind,
-    ) -> Box<dyn Iterator<Item = Result<(Vec<u8>, SendingEventType)>> + 'a> {
+    ) -> Box<dyn Send + Iterator<Item = Result<(Vec<u8>, SendingEventType)>> + 'a> {
         let prefix = outgoing_kind.get_prefix();
         Box::new(
             self.servercurrentevent_data
@@ -58,7 +61,7 @@ impl service::sending::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn queue_requests(
+    async fn queue_requests(
         &self,
         requests: &[(&OutgoingKind, SendingEventType)],
     ) -> Result<Vec<Vec<u8>>> {
@@ -69,7 +72,7 @@ impl service::sending::Data for KeyValueDatabase {
             if let SendingEventType::Pdu(value) = &event {
                 key.extend_from_slice(value)
             } else {
-                key.extend_from_slice(&services().globals.next_count()?.to_be_bytes())
+                key.extend_from_slice(&services().globals.next_count().await?.to_be_bytes())
             }
             let value = if let SendingEventType::Edu(value) = &event {
                 &**value
@@ -87,7 +90,7 @@ impl service::sending::Data for KeyValueDatabase {
     fn queued_requests<'a>(
         &'a self,
         outgoing_kind: &OutgoingKind,
-    ) -> Box<dyn Iterator<Item = Result<(SendingEventType, Vec<u8>)>> + 'a> {
+    ) -> Box<dyn Send + Iterator<Item = Result<(SendingEventType, Vec<u8>)>> + 'a> {
         let prefix = outgoing_kind.get_prefix();
         return Box::new(
             self.servernameevent_data

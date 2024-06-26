@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use async_trait::async_trait;
 use ruma::{
     api::client::error::ErrorKind,
     events::{AnyEphemeralRoomEvent, RoomAccountDataEventType},
@@ -9,10 +10,11 @@ use ruma::{
 
 use crate::{database::KeyValueDatabase, service, services, utils, Error, Result};
 
+#[async_trait]
 impl service::account_data::Data for KeyValueDatabase {
     /// Places one event in the account data of the user and removes the previous entry.
     #[tracing::instrument(skip(self, room_id, user_id, event_type, data))]
-    fn update(
+    async fn update(
         &self,
         room_id: Option<&RoomId>,
         user_id: &UserId,
@@ -29,7 +31,7 @@ impl service::account_data::Data for KeyValueDatabase {
         prefix.push(0xff);
 
         let mut roomuserdataid = prefix.clone();
-        roomuserdataid.extend_from_slice(&services().globals.next_count()?.to_be_bytes());
+        roomuserdataid.extend_from_slice(&services().globals.next_count().await?.to_be_bytes());
         roomuserdataid.push(0xff);
         roomuserdataid.extend_from_slice(event_type.to_string().as_bytes());
 
