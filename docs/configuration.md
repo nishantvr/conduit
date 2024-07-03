@@ -44,6 +44,7 @@ The `global` section contains the following fields:
 | `allow_room_creation` | `boolean` | Allow users to create rooms | `true` |
 | `allow_unstable_room_versions` | `boolean` | Allow users to create and join rooms with unstable versions | `true` |
 | `default_room_version` | `string` | The default room version (`"6"`-`"10"`)| `"10"` |
+| `default_rooms` | `array` | The list of rooms that will be joined by default on registration | N/A |
 | `join_by_default` | `array` | Room aliases and IDs that will be joined by default at registration | N/A |
 | `allow_jaeger` | `boolean` | Allow Jaeger tracing | `false` |
 | `tracing_flame` | `boolean` | Enable flame tracing | `false` |
@@ -109,4 +110,16 @@ exclude = ["*.clearnet.onion"]
 ```toml
 [global]
 {{#include ../conduit-example.toml:22:}}
+```
+
+
+### Default rooms
+There is a shorthand syntax specialized for convenience for these values. The server name is optional for local room IDs.
+The same rule applies to local aliases in addition to not requiring the pound sign prefix.
+
+#### Example
+In this example, the two configuration options are equivalent:
+```toml
+default_rooms = ["#home",            "lounge",             "!abc123",            "#conduit:fachschaften.org"]
+default_rooms = ["#home:conduit.rs", "#lounge:conduit.rs", "!abc123:conduit.rs", "#conduit:fachschaften.org"]
 ```
