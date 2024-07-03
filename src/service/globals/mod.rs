@@ -10,7 +10,7 @@ use tokio::sync::OnceCell;
 use crate::api::server_server::DestinationResponse;
 
 use crate::{services, Config, Error, Result};
-use futures_util::FutureExt;
+use futures_util::{FutureExt, TryFutureExt};
 use hickory_resolver::TokioAsyncResolver;
 use hyper_util::client::legacy::connect::dns::{GaiResolver, Name as HyperName};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -509,41 +509,55 @@ impl Service {
         self.config.well_known_client()
     }
 
-    pub fn default_rooms(&self) -> Result<&BTreeSet<OwnedRoomId>> {
-        if let Some(set) = self.default_rooms.get() {
-            return Ok(set);
+    pub async fn default_rooms(&self) -> Result<&BTreeSet<OwnedRoomId>> {
+        if let Some(default_rooms) = self.default_rooms.get() {
+            return Ok(default_rooms);
         }
 
-        let server_name = self.config.server_name.as_str();
         let mut default_rooms = BTreeSet::new();
 
-        for s in self.config.default_rooms.iter() {
-            let next = s
-                .chars()
-                .next()
-                .ok_or_else(|| Error::bad_config("Invalid ID for join-by-default rooms."))?;
-
+        for mut alias_or_id in self.config.default_rooms.iter().cloned() {
             // anything that does not start '!' should be considered an alias
-            let room_id = match next {
-                '!' => OwnedRoomId::from_str(&format!(
-                    "{}:{server_name}",
-                    s.split(':').next().unwrap_or(&s)
-                ))
-                .map_err(|_| Error::bad_config("Invalid ID for join-by-default rooms."))?,
-                _ => {
-                    let Some(room_id) = OwnedRoomAliasId::from_str(&format!(
-                        "#{}:{server_name}",
-                        s.split(':').next().unwrap_or(&s).trim_start_matches('#')
-                    ))
-                    .map_err(|_| Error::bad_config("Invalid alias for join-by-default rooms."))
-                    .and_then(|alias| services().rooms.alias.resolve_local_alias(&alias))?
-                    else {
-                        warn!("Could not resolve Room ID for join-by-default rooms locally.");
+            // empty strings are ignored
+            let room_id = if Some('!') == alias_or_id.chars().next() {
+                if alias_or_id.split_once(':').is_none() {
+                    alias_or_id = format!("{}:{}", alias_or_id, self.config.server_name);
+                }
 
-                        continue;
-                    };
+                OwnedRoomId::from_str(&alias_or_id).map_err(|e| {
+                    warn!(
+                        "Invalid room ID ({}) for join-by-default rooms: {}",
+                        alias_or_id, e
+                    );
 
-                    room_id
+                    Error::bad_config("Invalid room ID for join-by-default rooms.")
+                })?
+            } else {
+                if alias_or_id.split_once(':').is_none() {
+                    alias_or_id = format!("#{}:{}", alias_or_id, self.config.server_name);
+                }
+
+                let room_alias = OwnedRoomAliasId::from_str(&alias_or_id).map_err(|e| {
+                    warn!(
+                        "Invalid room alias ({}) for join-by-default rooms: {}",
+                        alias_or_id, e
+                    );
+
+                    Error::bad_config("Invalid room alias for join-by-default rooms.")
+                })?;
+
+                if room_alias.server_name() == &self.config.server_name {
+                    services()
+                        .rooms
+                        .alias
+                        .resolve_local_alias(&room_alias)?
+                        .ok_or_else(|| {
+                            Error::bad_config("Unknown alias for join-by-default rooms.")
+                        })?
+                } else {
+                    get_alias_helper(room_alias.clone())
+                        .await
+                        .map(|res| res.room_id)?
                 }
             };
 
@@ -552,9 +566,9 @@ impl Service {
 
         self.default_rooms
             .set(default_rooms)
-            .expect("default_rooms should be set once");
+            .expect("default_rooms should not be set already");
 
-        self.default_rooms()
+        Ok(self.default_rooms.get().unwrap())
     }
 
     pub fn shutdown(&self) {

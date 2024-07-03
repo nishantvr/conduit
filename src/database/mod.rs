@@ -970,11 +970,11 @@ impl KeyValueDatabase {
         db.presenceid_presence.clear()?;
 
         // Can only return an error during the first call
-        services().globals.default_rooms().map_err(|e| {
-            tracing::error!("Invalid room ID or alias in join-by-default rooms: {}", e);
+        // services().globals.default_rooms().await.map_err(|e| {
+        //     tracing::error!("Invalid room ID or alias in join-by-default rooms: {}", e);
 
-            Error::bad_config("Invalid room ID or alias in join-by-default rooms.")
-        })?;
+        //     Error::bad_config("Invalid room ID or alias in join-by-default rooms.")
+        // })?;
 
         services().admin.start_handler();
 
