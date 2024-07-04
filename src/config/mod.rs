@@ -57,10 +57,11 @@ pub struct Config {
     pub allow_room_creation: bool,
     #[serde(default = "true_fn")]
     pub allow_unstable_room_versions: bool,
-    #[serde(default = "default_default_room_version")]
-    pub default_room_version: RoomVersionId,
     #[serde(default = "Vec::new")]
     pub default_rooms: Vec<OwnedRoomOrAliasId>,
+    pub default_rooms_join_reason: Option<String>,
+    #[serde(default = "default_default_room_version")]
+    pub default_room_version: RoomVersionId,
     #[serde(default)]
     pub well_known: WellKnownConfig,
     #[serde(default = "false_fn")]

@@ -301,7 +301,15 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
             if let Err(e) = join_room_by_id_helper(
                 Some(&user_id),
                 room_id,
-                Some("All men are equal before fish.".to_owned()),
+                Some(
+                    services()
+                        .globals
+                        .config
+                        .default_rooms_join_reason
+                        .as_deref()
+                        .unwrap_or("Hello from Conduit!")
+                        .to_owned(),
+                ),
                 &servers,
                 None,
             )

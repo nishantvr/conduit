@@ -44,6 +44,7 @@ The `global` section contains the following fields:
 | `allow_room_creation` | `boolean` | Allow users to create rooms | `true` |
 | `allow_unstable_room_versions` | `boolean` | Allow users to create and join rooms with unstable versions | `true` |
 | `default_rooms` | `array` | The list of rooms that will be joined by default on registration | [] |
+| `default_rooms_join_reason` | `string` | The reason for joining the rooms | "Hello from Conduit!" |
 | `default_room_version` | `string` | The default room version (`"6"`-`"10"`)| `"10"` |
 | `allow_jaeger` | `boolean` | Allow Jaeger tracing | `false` |
 | `tracing_flame` | `boolean` | Enable flame tracing | `false` |
