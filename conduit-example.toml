@@ -56,10 +56,6 @@ enable_lightning_bolt = true
 # servers.)
 trusted_servers = ["matrix.org"]
 
-# Rooms listed here will be joined automatically after registration.
-# See examples for accepted identifiers.
-#join_by_default = ["#lounge:conduit.rs", "#lounge", "lounge", "!abc123:conduit.rs", "!abc123"]
-
 #max_concurrent_requests = 100 # How many requests Conduit sends to other servers at the same time
 
 # Controls the log verbosity. See also [here][0].

@@ -43,9 +43,8 @@ The `global` section contains the following fields:
 | `allow_federation` | `boolean` | Allow federation with other servers | `true` |
 | `allow_room_creation` | `boolean` | Allow users to create rooms | `true` |
 | `allow_unstable_room_versions` | `boolean` | Allow users to create and join rooms with unstable versions | `true` |
+| `default_rooms` | `array` | The list of rooms that will be joined by default on registration | [] |
 | `default_room_version` | `string` | The default room version (`"6"`-`"10"`)| `"10"` |
-| `default_rooms` | `array` | The list of rooms that will be joined by default on registration | N/A |
-| `join_by_default` | `array` | Room aliases and IDs that will be joined by default at registration | N/A |
 | `allow_jaeger` | `boolean` | Allow Jaeger tracing | `false` |
 | `tracing_flame` | `boolean` | Enable flame tracing | `false` |
 | `proxy` | `table` | See the [Proxy configuration](#proxy) | N/A |
