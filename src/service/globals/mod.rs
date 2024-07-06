@@ -526,6 +526,7 @@ impl Service {
         };
 
         let rooms = self.config.default_rooms.rooms.iter().map(String::as_str);
+
         futures_util::future::try_join_all(rooms.map(f))
             .await
             .map(Vec::into_iter)
