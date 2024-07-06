@@ -2,14 +2,17 @@ use std::{
     collections::BTreeMap,
     fmt,
     net::{IpAddr, Ipv4Addr},
+    str::FromStr,
 };
 
-use ruma::{OwnedRoomOrAliasId, OwnedServerName, RoomVersionId};
+use ruma::{serde::Raw, OwnedRoomId, OwnedRoomOrAliasId, OwnedServerName, RoomVersionId};
 use serde::{de::IgnoredAny, Deserialize};
 use tracing::warn;
 use url::Url;
 
 mod proxy;
+
+use crate::Error;
 
 use self::proxy::ProxyConfig;
 
@@ -105,7 +108,8 @@ pub struct WellKnownConfig {
 
 #[derive(Clone, Debug, Deserialize, Default)]
 pub struct DefaultRoomsConfig {
-    pub rooms: Vec<OwnedRoomOrAliasId>,
+    #[serde(default = "Vec::new")]
+    pub rooms: Vec<String>,
     pub join_reason: Option<String>,
 }
 
