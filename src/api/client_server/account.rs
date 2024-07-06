@@ -64,7 +64,7 @@ pub async fn get_register_available_route(
     Ok(get_username_availability::v3::Response { available: true })
 }
 
-/// # `POST /_matrix/client/r0/register
+/// # `POST /_matrix/client/r0/register`
 ///
 /// Register an account on this homeserver.
 ///
@@ -301,11 +301,7 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
             if let Err(e) = join_room_by_id_helper(
                 Some(&user_id),
                 room_id,
-                    services()
-                        .globals
-                        .config
-                        .default_rooms_join_reason
-                        .as_deref()
+                services().globals.config.default_rooms.join_reason.clone(),
                 &servers,
                 None,
             )

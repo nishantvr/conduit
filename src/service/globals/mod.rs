@@ -509,21 +509,22 @@ impl Service {
     pub async fn default_rooms(&self) -> Result<BTreeSet<OwnedRoomId>> {
         let mut default_rooms = BTreeSet::new();
 
-        for id_or_alias in &self.config.default_rooms {
-            // OwnedRoomOrAliasId always starts with a '#' or '!', presence of a ':' is not validated
-            let localpart = id_or_alias
-                .as_str()
-                .split_once(':')
-                .map(|(localpart, _)| localpart)
-                .unwrap_or(id_or_alias.as_str());
-            let server_name = id_or_alias
-                .server_name()
-                .map(ToOwned::to_owned)
-                .unwrap_or(self.config.server_name.clone());
+        for id_or_alias in &self.config.default_rooms.rooms {
+            // // `OwnedRoomOrAliasId` always starts with a '#' or '!', presence of a ':' is not validated
+            // let localpart = id_or_alias
+            //     .as_str()
+            //     .split_once(':')
+            //     .map(|(localpart, _)| localpart)
+            //     .unwrap_or(id_or_alias.as_str());
+            // let server_name = id_or_alias
+            //     .server_name()
+            //     .map(ToOwned::to_owned)
+            //     .unwrap_or(self.config.server_name.clone());
 
-            let room_id = match OwnedRoomOrAliasId::from_str(&format!("{localpart}:{server_name}"))
-                .expect("this should always be valid")
-                .try_into()
+            let room_id = match id_or_alias.try_into()
+                // OwnedRoomOrAliasId::from_str(&format!("{localpart}:{server_name}"))
+                // .expect("this should always be valid")
+                // .try_into()
             {
                 Ok(room_id) => room_id,
                 Err(room_alias) => get_alias_helper(room_alias).await.map(|res| res.room_id)?,
