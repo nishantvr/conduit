@@ -1,6 +1,7 @@
 pub mod error;
 
 use argon2::{Config, Variant};
+use axum_extra::extract::cookie::{Cookie, SameSite};
 use cmp::Ordering;
 use rand::prelude::*;
 use ring::digest;
@@ -8,7 +9,7 @@ use ruma::{canonical_json::try_from_json_map, CanonicalJsonError, CanonicalJsonO
 use std::{
     cmp, fmt,
     str::FromStr,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 pub fn millis_since_unix_epoch() -> u64 {
@@ -140,6 +141,29 @@ pub fn deserialize_from_str<
         }
     }
     deserializer.deserialize_str(Visitor(std::marker::PhantomData))
+}
+
+pub fn build_cookie<'c>(
+    name: &'c str,
+    value: &'c str,
+    path: &'c str,
+    max_age: Option<u64>,
+) -> Cookie<'c> {
+    let mut cookie = Cookie::new(name, value);
+
+    cookie.set_path(path);
+    cookie.set_secure(true);
+    cookie.set_http_only(true);
+    cookie.set_same_site(SameSite::None);
+    cookie.set_max_age(
+        max_age
+            .map(Duration::from_secs)
+            .map(TryInto::try_into)
+            .transpose()
+            .expect("time overflow"),
+    );
+
+    cookie
 }
 
 // Copied from librustdoc:

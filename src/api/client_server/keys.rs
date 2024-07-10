@@ -111,6 +111,10 @@ pub async fn upload_signing_keys_route(
         auth_error: None,
     };
 
+    let master_key = services()
+        .users
+        .get_master_key(None, sender_user, &|user_id| user_id == sender_user)?;
+
     if let Some(auth) = &body.auth {
         let (worked, uiaainfo) =
             services()
@@ -126,7 +130,7 @@ pub async fn upload_signing_keys_route(
             .uiaa
             .create(sender_user, sender_device, &uiaainfo, &json)?;
         return Err(Error::Uiaa(uiaainfo));
-    } else {
+    } else if master_key.is_some() {
         return Err(Error::BadRequest(ErrorKind::NotJson, "Not json."));
     }
 

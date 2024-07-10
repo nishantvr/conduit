@@ -217,4 +217,6 @@ pub trait Data: Send + Sync {
 
     /// Find out which user an OpenID access token belongs to.
     fn find_from_openid_token(&self, token: &str) -> Result<Option<OwnedUserId>>;
+
+    fn set_placeholder_password(&self, user_id: &UserId) -> Result<()>;
 }

@@ -119,6 +119,10 @@ impl service::users::Data for KeyValueDatabase {
         }
     }
 
+    fn set_placeholder_password(&self, user_id: &UserId) -> Result<()> {
+        self.userid_password.insert(user_id.as_bytes(), b"0xff")
+    }
+
     /// Returns the displayname of a user on this homeserver.
     fn displayname(&self, user_id: &UserId) -> Result<Option<String>> {
         self.userid_displayname

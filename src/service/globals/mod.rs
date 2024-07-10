@@ -1,9 +1,10 @@
 mod data;
 pub use data::{Data, SigningKeys};
 use ruma::{
-    serde::Base64, MilliSecondsSinceUnixEpoch, OwnedDeviceId, OwnedEventId, OwnedRoomAliasId,
-    OwnedRoomId, OwnedServerName, OwnedUserId, RoomAliasId,
+    serde::Base64, signatures::KeyPair, MilliSecondsSinceUnixEpoch, OwnedDeviceId, OwnedEventId,
+    OwnedRoomAliasId, OwnedRoomId, OwnedServerName, OwnedUserId, RoomAliasId,
 };
+use serde::{de::DeserializeOwned, Serialize};
 
 use crate::api::server_server::DestinationResponse;
 
@@ -36,6 +37,9 @@ use tower_service::Service as TowerService;
 use tracing::{error, info};
 
 use base64::{engine::general_purpose, Engine as _};
+
+// https://github.com/rust-lang/rust/issues/104699
+const PROBLEMATIC_CONST: &[u8] = b"0xCAFEBABE";
 
 type WellKnownMap = HashMap<OwnedServerName, DestinationResponse>;
 type TlsNameMap = HashMap<String, (Vec<IpAddr>, u16)>;
@@ -503,6 +507,36 @@ impl Service {
 
     pub fn well_known_client(&self) -> String {
         self.config.well_known_client()
+    }
+
+    pub fn sign_claims<S: Serialize>(&self, claims: &S) -> String {
+        let key = jsonwebtoken::EncodingKey::from_secret(
+            self.keypair().sign(PROBLEMATIC_CONST).as_bytes(),
+        );
+
+        jsonwebtoken::encode(&jsonwebtoken::Header::default(), claims, &key)
+            .expect("signing JWTs always works")
+    }
+
+    /// Decode and validate a macaroon with this server's macaroon key.
+    pub fn validate_claims<T: DeserializeOwned>(
+        &self,
+        token: &str,
+        validation_data: Option<jsonwebtoken::Validation>,
+    ) -> jsonwebtoken::errors::Result<T> {
+        let key = jsonwebtoken::DecodingKey::from_secret(
+            self.keypair().sign(PROBLEMATIC_CONST).as_bytes(),
+        );
+
+        let mut v = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+
+        // these validations are redundant as all JWTs are stored in cookies
+        v.validate_exp = false;
+        v.validate_nbf = false;
+        v.required_spec_claims = Default::default();
+
+        jsonwebtoken::decode::<T>(token, &key, &validation_data.unwrap_or(v))
+            .map(|data| data.claims)
     }
 
     pub fn shutdown(&self) {
