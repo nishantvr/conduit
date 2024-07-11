@@ -8,7 +8,7 @@ impl service::sso::Data for KeyValueDatabase {
         key.push(0xff);
         key.extend_from_slice(subject.as_bytes());
 
-        self.subject_userid.insert(&key, user_id.as_bytes())
+        self.providersubjectid_userid.insert(&key, user_id.as_bytes())
     }
 
     fn user_from_subject(&self, provider: &str, subject: &str) -> Result<Option<OwnedUserId>> {
@@ -16,7 +16,7 @@ impl service::sso::Data for KeyValueDatabase {
         key.push(0xff);
         key.extend_from_slice(subject.as_bytes());
 
-        self.subject_userid.get(&key)?.map_or(Ok(None), |bytes| {
+        self.providersubjectid_userid.get(&key)?.map_or(Ok(None), |bytes| {
             Some(
                 UserId::parse(utils::string_from_bytes(&bytes).map_err(|_| {
                     Error::bad_database("User ID in claim_userid is invalid unicode.")

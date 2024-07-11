@@ -283,7 +283,10 @@ fn routes(config: &Config) -> Router {
         .ruma_route(client_server::get_sso_redirect_with_provider_route)
         // The specification will likely never introduce any endpoint for handling authorization callbacks.
         // As a workaround, we use custom path that redirects the user to the default login handler.
-        .route(CALLBACK_PATH, get(client_server::handle_callback_route))
+        .route(
+            &format!("/{CALLBACK_PATH}"),
+            get(client_server::handle_callback_route),
+        )
         .ruma_route(client_server::get_capabilities_route)
         .ruma_route(client_server::get_pushrules_all_route)
         .ruma_route(client_server::set_pushrule_route)

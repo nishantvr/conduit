@@ -152,13 +152,14 @@ impl LoginToken {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ValidationData {
     pub provider: String,
+    pub redirect_url: String,
     #[serde(flatten, with = "AuthorizationValidationDataDef")]
     pub inner: AuthorizationValidationData,
 }
 
 impl ValidationData {
-    pub fn new(provider: String, inner: AuthorizationValidationData) -> Self {
-        Self { provider, inner }
+    pub fn new(provider: String, redirect_url: String, inner: AuthorizationValidationData) -> Self {
+        Self { provider, redirect_url, inner }
     }
 }
 

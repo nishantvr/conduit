@@ -122,7 +122,7 @@ pub async fn get_sso_redirect_with_provider_route(
         AuthorizationRequestData::new(
             provider.config.client_id.clone(),
             provider.config.scopes.clone(),
-            redirect_url,
+            callback,
         ),
         &mut StdRng::from_entropy(),
     )
@@ -130,6 +130,7 @@ pub async fn get_sso_redirect_with_provider_route(
 
     let signed = services().globals.sign_claims(&ValidationData::new(
         Borrow::<str>::borrow(provider).to_owned(),
+        redirect_url.to_string(),
         validation_data,
     ));
 
@@ -139,7 +140,7 @@ pub async fn get_sso_redirect_with_provider_route(
             utils::build_cookie(
                 SSO_SESSION_COOKIE,
                 &signed,
-                "/_conduit/client/sso/callback",
+                CALLBACK_PATH,
                 Some(SSO_AUTH_EXPIRATION_SECS),
             )
             .to_string(),
@@ -181,6 +182,7 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
 
     let ValidationData {
         provider,
+        redirect_url,
         inner: validation_data,
     } = services()
         .globals
@@ -244,7 +246,7 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
         credentials,
         provider.metadata.token_endpoint(),
         code.unwrap_or_default(),
-        validation_data.clone(),
+        validation_data,
         jwt_verification_data,
         SystemTime::now().into(),
         &mut StdRng::from_entropy(),
@@ -369,8 +371,8 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
         user_id,
     ));
 
-    let mut redirect_uri = validation_data.redirect_uri;
-    redirect_uri
+    let mut redirect_url: Url = redirect_url.parse().expect("");
+    redirect_url
         .query_pairs_mut()
         .append_pair("loginToken", &signed);
 
@@ -379,7 +381,7 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
             header::SET_COOKIE,
             utils::build_cookie(SSO_SESSION_COOKIE, "", CALLBACK_PATH, None).to_string(),
         )]),
-        Redirect::temporary(redirect_uri.as_str()),
+        Redirect::temporary(redirect_url.as_str()),
     )
         .into_response())
 }
