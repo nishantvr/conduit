@@ -273,9 +273,15 @@ fn routes(config: &Config) -> Router {
         .ruma_route(client_server::logout_all_route)
         .ruma_route(client_server::change_password_route)
         .ruma_route(client_server::deactivate_route)
-        .ruma_route(client_server::third_party_route)
+        .ruma_route(client_server::get_3pids_route)
+        .ruma_route(client_server::add_3pid_route)
+        .ruma_route(client_server::delete_3pid_route)
+        .ruma_route(client_server::request_registration_token_via_email_route)
         .ruma_route(client_server::request_3pid_management_token_via_email_route)
+        .ruma_route(client_server::request_password_change_token_via_email_route)
+        .ruma_route(client_server::request_registration_token_via_msisdn_route)
         .ruma_route(client_server::request_3pid_management_token_via_msisdn_route)
+        .ruma_route(client_server::request_password_change_token_via_msisdn_route)
         .ruma_route(client_server::get_capabilities_route)
         .ruma_route(client_server::get_pushrules_all_route)
         .ruma_route(client_server::set_pushrule_route)
@@ -348,6 +354,20 @@ fn routes(config: &Config) -> Router {
         .ruma_route(client_server::send_state_event_for_key_route)
         .ruma_route(client_server::get_state_events_route)
         .ruma_route(client_server::get_state_events_for_key_route)
+        // The specification does not define endpoints for token submission, as a workaround
+        // we use custom endpoints which are invoked via out-of-bound verification
+        .route(
+            "/_matrix/client/unstable/register/email/submitToken",
+            get(client_server::submit_registration_token_via_email_route),
+        )
+        .route(
+            "/_matrix/client/unstable/3pid/email/submitToken",
+            get(client_server::submit_3pid_management_token_via_email_route),
+        )
+        .route(
+            "/_matrix/client/unstable/password/email/submitToken",
+            get(client_server::submit_password_change_token_via_email_route),
+        )
         // Ruma doesn't have support for multiple paths for a single endpoint yet, and these routes
         // share one Ruma request / response type pair with {get,send}_state_event_for_key_route
         .route(

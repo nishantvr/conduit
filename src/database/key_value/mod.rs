@@ -8,6 +8,7 @@ mod media;
 mod pusher;
 mod rooms;
 mod sending;
+mod threepid;
 mod transaction_ids;
 mod uiaa;
 mod users;

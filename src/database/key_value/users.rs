@@ -13,7 +13,7 @@ use tracing::warn;
 use crate::{
     api::client_server::TOKEN_LENGTH,
     database::KeyValueDatabase,
-    service::{self, users::clean_signatures},
+    service::{self, threepid, users::clean_signatures},
     services, utils, Error, Result,
 };
 
@@ -42,6 +42,14 @@ impl service::users::Data for KeyValueDatabase {
 
     /// Find out which user an access token belongs to.
     fn find_from_token(&self, token: &str) -> Result<Option<(OwnedUserId, String)>> {
+        if token == threepid::MAGIC_ACCESS_TOKEN {
+            return Ok(Some((
+                UserId::parse_with_server_name("", &services().globals.config.server_name)
+                    .expect("we know this is valid"),
+                String::default(),
+            )));
+        }
+
         self.token_userdeviceid
             .get(token.as_bytes())?
             .map_or(Ok(None), |bytes| {

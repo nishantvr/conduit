@@ -5,7 +5,10 @@ pub use data::Data;
 use ruma::{
     api::client::{
         error::ErrorKind,
-        uiaa::{AuthData, AuthType, Password, UiaaInfo, UserIdentifier},
+        uiaa::{
+            AuthData, AuthType, EmailIdentity, Password, ThirdpartyIdCredentials, UiaaInfo,
+            UserIdentifier,
+        },
     },
     CanonicalJsonValue, DeviceId, UserId,
 };
@@ -106,6 +109,29 @@ impl Service {
                     });
                     return Ok((false, uiaainfo));
                 }
+            }
+            AuthData::EmailIdentity(EmailIdentity {
+                thirdparty_id_creds:
+                    ThirdpartyIdCredentials {
+                        sid: session_id,
+                        client_secret,
+                        ..
+                    },
+                ..
+            }) => {
+                if !services()
+                    .threepid
+                    .find_validated_token(client_secret, session_id)?
+                    .is_some()
+                {
+                    uiaainfo.auth_error = Some(ruma::api::client::error::StandardErrorBody {
+                        kind: ErrorKind::ThreepidAuthFailed,
+                        message: "No valid token has been submitted yet.".to_owned(),
+                    });
+                    return Ok((false, uiaainfo));
+                };
+
+                uiaainfo.completed.push(AuthType::EmailIdentity);
             }
             AuthData::Dummy(_) => {
                 uiaainfo.completed.push(AuthType::Dummy);
