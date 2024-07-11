@@ -35,18 +35,15 @@ axum = { version = "0.7", default-features = false, features = [
   "json",
   "matched-path",
 ], optional = true }
-axum-extra = { version = "0.9", features = ["cookie", "typed-header"] }
+axum-extra = { version = "0.9", features = ["typed-header", "cookie"] }
 axum-server = { version = "0.6", features = ["tls-rustls"] }
 tower = { version = "0.4.13", features = ["util"] }
-# tower-http = { version = "0.5", features = [
-#   "add-extension",
-#   "cors",
-#   "sensitive-headers",
-#   "trace",
-#   "util",
-# ] }
 tower-http = { version = "0.5", features = [
-  "full",
+  "add-extension",
+  "cors",
+  "sensitive-headers",
+  "trace",
+  "util",
 ] }
 tower-service = "0.3"
 
@@ -143,6 +140,7 @@ figment = { version = "0.10.8", features = ["env", "toml"] }
 # Validating urls in config
 url = { version = "2", features = ["serde"] }
 
+mas-oidc-client = { version = "0.9", default-features = false, features = ["hyper"] }
 # HTML
 maud = { version = "0.26.0", default-features = false, features = ["axum"] }
 
@@ -152,19 +150,14 @@ tikv-jemallocator = { version = "0.5.0", features = [
 ], optional = true }
 
 sd-notify = { version = "0.4.1", optional = true }
-http-body-util = "0.1.2"
-hyper-rustls = { version = "0.27.2", default-features = false, features = ["http1", "http2", "ring", "rustls-native-certs", "rustls-platform-verifier"] }
-mas-http = "0.9.0"
 
 # Used for matrix spec type definitions and helpers
 [dependencies.ruma]
 features = [
   "appservice-api-c",
-  "client",
   "client-api",
   "compat",
   "federation-api",
-  "client-hyper",
   "push-gateway-api-c",
   "rand",
   "ring-compat",
@@ -183,16 +176,11 @@ optional = true
 package = "rust-rocksdb"
 version = "0.25"
 
-# Used for Single Sign-On
-[dependencies.mas-oidc-client]
-git = "https://github.com/matrix-org/matrix-authentication-service.git"
-default-features = false
-
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", features = ["resource"] }
 
 [features]
-default = ["backend_rocksdb", "backend_sqlite", "conduit_bin", "systemd"]
+default = ["backend_sqlite", "conduit_bin"]
 #backend_sled = ["sled"]
 backend_persy = ["parking_lot", "persy"]
 backend_sqlite = ["sqlite"]

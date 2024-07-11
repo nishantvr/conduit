@@ -123,7 +123,7 @@ impl Services {
             key_backups: key_backups::Service { db },
             media: media::Service { db },
             sending: sending::Service::build(db, &config),
-            sso: sso::Service::build(db),
+            sso: sso::Service::build(db)?,
 
             globals: globals::Service::load(db, config)?,
         })

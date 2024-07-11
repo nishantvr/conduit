@@ -1,5 +1,6 @@
 use super::{DEVICE_ID_LENGTH, TOKEN_LENGTH};
 use crate::{service::sso::LoginToken, services, utils, Error, Result, Ruma};
+use jsonwebtoken::{Algorithm, Validation};
 use ruma::{
     api::client::{
         error::ErrorKind,
@@ -24,17 +25,16 @@ struct Claims {
 pub async fn get_login_types_route(
     _body: Ruma<get_login_types::v3::Request>,
 ) -> Result<get_login_types::v3::Response> {
+    let identity_providers: Vec<_> = services().sso.login_type().collect();
     let mut flows = vec![
         get_login_types::v3::LoginType::Password(Default::default()),
         get_login_types::v3::LoginType::ApplicationService(Default::default()),
     ];
 
-    if let v @ [_, ..] = &*services().sso.flows() {
-        let flow = get_login_types::v3::SsoLoginType {
-            identity_providers: v.to_owned(),
-        };
-
-        flows.push(get_login_types::v3::LoginType::Sso(flow));
+    if !identity_providers.is_empty() {
+        flows.push(get_login_types::v3::LoginType::Sso(
+            get_login_types::v3::SsoLoginType { identity_providers },
+        ));
     }
 
     Ok(get_login_types::v3::Response::new(flows))
@@ -113,30 +113,26 @@ pub async fn login_route(body: Ruma<login::v3::Request>) -> Result<login::v3::Re
         login::v3::LoginInfo::Token(login::v3::Token { token }) => {
             match (
                 services().globals.jwt_decoding_key(),
-                &services().sso.providers().is_empty(),
+                services().sso.login_type().next().is_some(),
             ) {
                 (_, false) => {
-                    let mut validation =
-                        jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+                    let mut validation = Validation::new(Algorithm::HS256);
                     validation.validate_nbf = false;
                     validation.set_required_spec_claims(&["sub", "exp", "aud", "iss"]);
 
-                    let login_token = services()
+                    services()
                         .globals
                         .validate_claims::<LoginToken>(token, Some(validation))
-                        .map_err(|_| {
-                            Error::BadRequest(ErrorKind::InvalidParam, "Invalid token.")
-                        })?;
-
-                    login_token.audience().map_err(|_| {
-                        Error::BadRequest(ErrorKind::InvalidParam, "Invalid token audience.")
-                    })?
+                        .as_ref()
+                        .map(LoginToken::audience)
+                        .map(ToOwned::to_owned)
+                        .map_err(|_| Error::BadRequest(ErrorKind::InvalidParam, "Invalid token."))?
                 }
                 (Some(jwt_decoding_key), _) => {
                     let token = jsonwebtoken::decode::<Claims>(
                         token,
                         jwt_decoding_key,
-                        &jsonwebtoken::Validation::default(),
+                        &Validation::default(),
                     )
                     .map_err(|_| {
                         Error::BadRequest(ErrorKind::InvalidUsername, "Token is invalid.")
