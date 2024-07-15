@@ -35,7 +35,7 @@ axum = { version = "0.7", default-features = false, features = [
   "json",
   "matched-path",
 ], optional = true }
-axum-extra = { version = "0.9", features = ["typed-header", "cookie"] }
+axum-extra = { version = "0.9", features = ["cookie", "typed-header"] }
 axum-server = { version = "0.6", features = ["tls-rustls"] }
 tower = { version = "0.4.13", features = ["util"] }
 tower-http = { version = "0.5", features = [
@@ -49,15 +49,6 @@ tower-http = { version = "0.5", features = [
   "trace",
   "util",
 ] }
-# tower-http = { version = "0.5", features = [
-#   "add-extension",
-#   "cors",
-#   "decompression-full",
-#   "sensitive-headers",
-#   "set-header",
-#   "trace",
-#   "util",
-# ] }
 tower-service = "0.3"
 
 # Async runtime and utilities
@@ -153,11 +144,6 @@ figment = { version = "0.10.8", features = ["env", "toml"] }
 # Validating urls in config
 url = { version = "2", features = ["serde"] }
 
-# HTML
-mas-oidc-client = { git = "https://github.com/matrix-org/matrix-authentication-service", default-features = false }
-mas-http = { git = "https://github.com/matrix-org/matrix-authentication-service", features = ["client"] }
-maud = { version = "0.26.0", default-features = false, features = ["axum"] }
-
 async-trait = "0.1.68"
 tikv-jemallocator = { version = "0.5.0", features = [
   "unprefixed_malloc_on_supported_platforms",
@@ -190,11 +176,21 @@ optional = true
 package = "rust-rocksdb"
 version = "0.25"
 
+[dependencies.mas-http]
+features = ["client"]
+git = "https://github.com/matrix-org/matrix-authentication-service"
+rev = "fbc360d1a94ef2ebf63d979bb403228a700f43c8"
+
+[dependencies.mas-oidc-client]
+features = []
+git = "https://github.com/matrix-org/matrix-authentication-service"
+rev = "fbc360d1a94ef2ebf63d979bb403228a700f43c8"
+
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", features = ["resource"] }
 
 [features]
-default = ["backend_sqlite", "conduit_bin"]
+default = ["backend_rocksdb", "backend_sqlite", "conduit_bin", "systemd"]
 #backend_sled = ["sled"]
 backend_persy = ["parking_lot", "persy"]
 backend_sqlite = ["sqlite"]

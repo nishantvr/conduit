@@ -18,7 +18,7 @@ use ruma::{
     DeviceId, RoomVersionId, ServerName, UserId,
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     error::Error as StdError,
     fs,
     future::{self, Future},
@@ -522,7 +522,7 @@ impl Service {
     pub fn validate_claims<T: DeserializeOwned>(
         &self,
         token: &str,
-        validation_data: Option<jsonwebtoken::Validation>,
+        validation_data: Option<&jsonwebtoken::Validation>,
     ) -> jsonwebtoken::errors::Result<T> {
         let key = jsonwebtoken::DecodingKey::from_secret(
             self.keypair().sign(PROBLEMATIC_CONST).as_bytes(),
@@ -533,9 +533,9 @@ impl Service {
         // these validations are redundant as all JWTs are stored in cookies
         v.validate_exp = false;
         v.validate_nbf = false;
-        v.required_spec_claims = Default::default();
+        v.required_spec_claims = HashSet::new();
 
-        jsonwebtoken::decode::<T>(token, &key, &validation_data.unwrap_or(v))
+        jsonwebtoken::decode::<T>(token, &key, validation_data.unwrap_or(&v))
             .map(|data| data.claims)
     }
 

@@ -113,20 +113,24 @@ pub async fn login_route(body: Ruma<login::v3::Request>) -> Result<login::v3::Re
         login::v3::LoginInfo::Token(login::v3::Token { token }) => {
             match (
                 services().globals.jwt_decoding_key(),
-                services().sso.login_type().next().is_some(),
+                services().globals.config.idps.is_empty(),
             ) {
                 (_, false) => {
-                    let mut validation = Validation::new(Algorithm::HS256);
-                    validation.validate_nbf = false;
-                    validation.set_required_spec_claims(&["sub", "exp", "aud", "iss"]);
+                    let mut v = Validation::new(Algorithm::HS256);
+
+                    v.set_required_spec_claims(&["sub", "exp", "aud", "iss"]);
+                    v.validate_aud = false;
+                    v.validate_nbf = false;
 
                     services()
                         .globals
-                        .validate_claims::<LoginToken>(token, Some(validation))
-                        .as_ref()
+                        .validate_claims::<LoginToken>(token, Some(&v))
                         .map(LoginToken::audience)
-                        .map(ToOwned::to_owned)
-                        .map_err(|_| Error::BadRequest(ErrorKind::InvalidParam, "Invalid token."))?
+                        .map_err(|e| {
+                            tracing::warn!("Invalid token: {}", e);
+
+                            Error::BadRequest(ErrorKind::InvalidParam, "Invalid token.")
+                        })?
                 }
                 (Some(jwt_decoding_key), _) => {
                     let token = jsonwebtoken::decode::<Claims>(

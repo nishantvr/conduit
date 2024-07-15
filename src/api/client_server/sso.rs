@@ -7,15 +7,7 @@ use crate::{
     },
     services, utils, Error, Result, Ruma,
 };
-use axum::{
-    response::{AppendHeaders, IntoResponse, Redirect},
-    RequestExt,
-};
-use axum_extra::{
-    headers::{self},
-    TypedHeader,
-};
-use http::header::{self};
+use futures_util::TryFutureExt;
 use mas_oidc_client::{
     requests::{
         authorization_code::{self, AuthorizationRequestData},
@@ -24,7 +16,6 @@ use mas_oidc_client::{
     },
     types::{
         client_credentials::ClientCredentials,
-        errors::ClientError,
         iana::jose::JsonWebSignatureAlg,
         requests::{AccessTokenResponse, AuthorizationResponse},
     },
@@ -33,6 +24,7 @@ use rand::{rngs::StdRng, Rng, SeedableRng};
 use ruma::{
     api::client::{
         error::ErrorKind,
+        media::create_content,
         session::{sso_login, sso_login_with_provider},
     },
     events::{room::message::RoomMessageEventContent, GlobalAccountDataEventType},
@@ -46,7 +38,7 @@ pub const CALLBACK_PATH: &str = "/_matrix/client/unstable/conduit/callback";
 
 /// # `GET /_matrix/client/v3/login/sso/redirect`
 ///
-/// Redirect the user to the SSO interface.
+/// Redirect the user to the SSO interfa.
 /// TODO: this should be removed once Ruma supports trailing slashes.
 pub async fn get_sso_redirect_route(
     Ruma {
@@ -148,37 +140,25 @@ pub async fn get_sso_redirect_with_provider_route(
     })
 }
 
-async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::response::Response> {
-    let query = req.uri().query().ok_or_else(|| {
-        Error::BadRequest(ErrorKind::MissingParam, "Empty authorization callback.")
-    })?;
-
-    let AuthorizationResponse {
-        code,
-        access_token: _,
-        token_type: _,
-        id_token: _,
-        expires_in: _,
-    } = serde_html_form::from_str(query).map_err(|_| {
-        serde_html_form::from_str(query)
-            .map(ClientError::into)
-            .unwrap_or_else(|_| {
-                error!("Failed to deserialize authorization callback: {}", query);
-
-                Error::BadRequest(
-                    ErrorKind::Unknown,
-                    "Failed to deserialize authorization callback.",
-                )
-            })
-    })?;
-
-    let Ok(Some(cookie)): Result<Option<TypedHeader<headers::Cookie>>, _> = req.extract().await
-    else {
-        return Err(Error::BadRequest(
-            ErrorKind::MissingParam,
-            "Missing session cookie.",
-        ));
-    };
+/// # `GET /_conduit/client/sso/callback`
+///
+/// Validate the authorization response received from the identity provider.
+/// On success, generate a login token, add it to `redirectUrl` as a query and perform the redirect.
+/// If this is the first login, register the user, possibly interactively through a fallback page.
+pub async fn handle_callback_route(
+    body: Ruma<sso_callback::Request>,
+) -> Result<sso_login_with_provider::v3::Response> {
+    let sso_callback::Request {
+        response:
+            AuthorizationResponse {
+                code,
+                access_token: _,
+                token_type: _,
+                id_token: _,
+                expires_in: _,
+            },
+        cookie,
+    } = body.body;
 
     let ValidationData {
         provider,
@@ -186,12 +166,7 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
         inner: validation_data,
     } = services()
         .globals
-        .validate_claims(
-            cookie.get(SSO_SESSION_COOKIE).ok_or_else(|| {
-                Error::BadRequest(ErrorKind::MissingParam, "Missing value for session cookie.")
-            })?,
-            None,
-        )
+        .validate_claims(&cookie, None)
         .map_err(|_| {
             Error::BadRequest(ErrorKind::InvalidParam, "Invalid value for session cookie.")
         })?;
@@ -224,7 +199,7 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
     let ref jwks = jose::fetch_jwks(services().sso.service(), provider.metadata.jwks_uri())
         .await
         .map_err(|_| Error::bad_config("Failed to fetch signing keys for token endpoint."))?;
-    let jwt_verification_data = Some(JwtVerificationData {
+    let idt_verification_data = Some(JwtVerificationData {
         jwks,
         issuer: &provider.config.issuer,
         client_id: &provider.config.client_id,
@@ -247,7 +222,7 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
         provider.metadata.token_endpoint(),
         code.unwrap_or_default(),
         validation_data,
-        jwt_verification_data,
+        idt_verification_data,
         SystemTime::now().into(),
         &mut StdRng::from_entropy(),
     )
@@ -257,20 +232,27 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
         unreachable!("ID token should never be empty")
     };
 
-    let mut _userinfo = HashMap::default();
+    let mut userinfo = HashMap::default();
     if let Some(endpoint) = provider.metadata.userinfo_endpoint.as_ref() {
-        _userinfo = userinfo::fetch_userinfo(
+        userinfo = userinfo::fetch_userinfo(
             services().sso.service(),
             endpoint,
             &access_token,
-            jwt_verification_data,
+            None,
             &id_token,
         )
         .await
-        .map_err(|_| Error::bad_config("Failed to fetch claims for userinfo endpoint."))?;
+        .map_err(|e| {
+            tracing::error!("Failed to fetch claims for userinfo endpoint: {:?}", e);
+
+            Error::bad_config("Failed to fetch claims for userinfo endpoint.")
+        })?;
     }
 
     let (_, id_token) = id_token.into_parts();
+
+    info!("userinfo: {:?}", &userinfo);
+    info!("id_token: {:?}", &id_token);
 
     let subject = match id_token.get(SUBJECT_CLAIM_KEY) {
         Some(Value::String(s)) => s.to_owned(),
@@ -299,8 +281,13 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
 
             let user_id = loop {
                 match UserId::parse_with_server_name(&*localpart, services().globals.server_name())
-                {
-                    Ok(user_id) if services().users.exists(&user_id)? => break user_id,
+                    .map(|user_id| {
+                        (
+                            user_id.clone(),
+                            services().users.exists(&user_id).unwrap_or(true),
+                        )
+                    }) {
+                    Ok((user_id, false)) => break user_id,
                     _ => {
                         let n: u8 = rand::thread_rng().gen();
 
@@ -310,12 +297,15 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
             };
 
             services().users.set_placeholder_password(&user_id)?;
-            let mut displayname = id_token
+            let displayname = id_token
                 .get("preferred_username")
-                .or(id_token.get("nickname"))
+                .or(id_token.get("nickname"));
+            let mut displayname = displayname
                 .as_deref()
-                .map(Value::to_string)
-                .unwrap_or(user_id.localpart().to_owned());
+                .map(Value::as_str)
+                .flatten()
+                .unwrap_or(user_id.localpart())
+                .to_owned();
 
             // If enabled append lightning bolt to display name (default true)
             if services().globals.enable_lightning_bolt() {
@@ -325,6 +315,34 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
             services()
                 .users
                 .set_displayname(&user_id, Some(displayname.clone()))?;
+
+            if let Some(Value::String(url)) = userinfo.get("picture").or(id_token.get("picture")) {
+                let req = services()
+                    .globals
+                    .default_client()
+                    .get(url)
+                    .send()
+                    .and_then(reqwest::Response::bytes);
+
+                if let Ok(file) = req.await {
+                    let _ = crate::api::client_server::create_content_route(Ruma {
+                        body: create_content::v3::Request::new(file.to_vec()),
+                        sender_user: None,
+                        sender_device: None,
+                        sender_servername: None,
+                        json_body: None,
+                        appservice_info: None,
+                    })
+                    .await
+                    .and_then(|res| {
+                        tracing::info!("successfully imported avatar for {}", &user_id);
+
+                        services()
+                            .users
+                            .set_avatar_url(&user_id, Some(res.content_uri))
+                    });
+                }
+            }
 
             // Initial account data
             services().account_data.update(
@@ -355,7 +373,7 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
                 {
                     services()
                         .admin
-                        .make_user_admin(&user_id, displayname)
+                        .make_user_admin(&user_id, displayname.to_owned())
                         .await?;
 
                     warn!("Granting {} admin privileges as the first user", user_id);
@@ -376,26 +394,10 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
         .query_pairs_mut()
         .append_pair("loginToken", &signed);
 
-    Ok((
-        AppendHeaders(vec![(
-            header::SET_COOKIE,
-            utils::build_cookie(SSO_SESSION_COOKIE, "", CALLBACK_PATH, None).to_string(),
-        )]),
-        Redirect::temporary(redirect_url.as_str()),
-    )
-        .into_response())
-}
-
-/// # `GET /_conduit/client/sso/callback`
-///
-/// Validate the authorization response received from the identity provider.
-/// On success, generate a login token, add it to `redirectUrl` as a query and perform the redirect.
-/// If this is the first login, register the user, possibly interactively through a fallback page.
-pub async fn handle_callback_route(req: axum::extract::Request) -> axum::response::Response {
-    match handle_callback_helper(req).await {
-        Ok(res) => res,
-        Err(e) => e.into_response(),
-    }
+    Ok(sso_login_with_provider::v3::Response {
+        location: redirect_url.to_string(),
+        cookie: Some(utils::build_cookie(SSO_SESSION_COOKIE, "", CALLBACK_PATH, None).to_string()),
+    })
 }
 
 mod sso_callback {
@@ -404,9 +406,9 @@ mod sso_callback {
     use mas_oidc_client::types::requests::AuthorizationResponse;
     use ruma::{
         api::{
-            client::Error,
+            client::{session::sso_login_with_provider, Error},
             error::{FromHttpRequestError, HeaderDeserializationError},
-            IncomingRequest, Metadata, OutgoingResponse,
+            IncomingRequest, Metadata,
         },
         metadata,
     };
@@ -423,15 +425,13 @@ mod sso_callback {
     };
 
     pub struct Request {
-        response: AuthorizationResponse,
-        cookie: String,
+        pub response: AuthorizationResponse,
+        pub cookie: String,
     }
-
-    pub struct Response {}
 
     impl IncomingRequest for Request {
         type EndpointError = Error;
-        type OutgoingResponse = Response;
+        type OutgoingResponse = sso_login_with_provider::v3::Response;
 
         const METADATA: Metadata = METADATA;
 
@@ -468,14 +468,6 @@ mod sso_callback {
             };
 
             Ok(Self { response, cookie })
-        }
-    }
-
-    impl OutgoingResponse for Response {
-        fn try_into_http_response<T: Default + bytes::BufMut>(
-            self,
-        ) -> Result<http::Response<T>, ruma::api::error::IntoHttpError> {
-            todo!()
         }
     }
 }
