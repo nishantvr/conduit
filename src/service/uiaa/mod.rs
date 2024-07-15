@@ -110,9 +110,6 @@ impl Service {
             AuthData::Dummy(_) => {
                 uiaainfo.completed.push(AuthType::Dummy);
             }
-            AuthData::FallbackAcknowledgement(fallback) => {
-                todo!()
-            }
             k => error!("type not supported: {:?}", k),
         }
 

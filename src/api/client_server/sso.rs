@@ -15,7 +15,7 @@ use axum_extra::{
     headers::{self},
     TypedHeader,
 };
-use http::header;
+use http::header::{self};
 use mas_oidc_client::{
     requests::{
         authorization_code::{self, AuthorizationRequestData},
@@ -42,7 +42,7 @@ use serde_json::Value;
 use tracing::{error, info, warn};
 use url::Url;
 
-pub const CALLBACK_PATH: &str = "_matrix/client/unstable/sso/callback";
+pub const CALLBACK_PATH: &str = "/_matrix/client/unstable/conduit/callback";
 
 /// # `GET /_matrix/client/v3/login/sso/redirect`
 ///
@@ -155,10 +155,10 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
 
     let AuthorizationResponse {
         code,
-        access_token,
-        token_type,
-        id_token,
-        expires_in,
+        access_token: _,
+        token_type: _,
+        id_token: _,
+        expires_in: _,
     } = serde_html_form::from_str(query).map_err(|_| {
         serde_html_form::from_str(query)
             .map(ClientError::into)
@@ -234,10 +234,10 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
     let (
         AccessTokenResponse {
             access_token,
-            refresh_token,
-            token_type,
-            expires_in,
-            scope,
+            refresh_token: _,
+            token_type: _,
+            expires_in: _,
+            scope: _,
             ..
         },
         Some(id_token),
@@ -257,9 +257,9 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
         unreachable!("ID token should never be empty")
     };
 
-    let mut userinfo = HashMap::default();
-    if let Some(endpoint) = &provider.metadata.userinfo_endpoint {
-        userinfo = userinfo::fetch_userinfo(
+    let mut _userinfo = HashMap::default();
+    if let Some(endpoint) = provider.metadata.userinfo_endpoint.as_ref() {
+        _userinfo = userinfo::fetch_userinfo(
             services().sso.service(),
             endpoint,
             &access_token,
@@ -268,7 +268,7 @@ async fn handle_callback_helper(req: axum::extract::Request) -> Result<axum::res
         )
         .await
         .map_err(|_| Error::bad_config("Failed to fetch claims for userinfo endpoint."))?;
-    };
+    }
 
     let (_, id_token) = id_token.into_parts();
 
@@ -395,5 +395,87 @@ pub async fn handle_callback_route(req: axum::extract::Request) -> axum::respons
     match handle_callback_helper(req).await {
         Ok(res) => res,
         Err(e) => e.into_response(),
+    }
+}
+
+mod sso_callback {
+    use axum_extra::headers::{self, HeaderMapExt};
+    use http::Method;
+    use mas_oidc_client::types::requests::AuthorizationResponse;
+    use ruma::{
+        api::{
+            client::Error,
+            error::{FromHttpRequestError, HeaderDeserializationError},
+            IncomingRequest, Metadata, OutgoingResponse,
+        },
+        metadata,
+    };
+
+    use crate::service::sso::SSO_SESSION_COOKIE;
+
+    pub const METADATA: Metadata = metadata! {
+        method: GET,
+        rate_limited: false,
+        authentication: None,
+        history: {
+            1.0 => "/_matrix/client/unstable/conduit/callback",
+        }
+    };
+
+    pub struct Request {
+        response: AuthorizationResponse,
+        cookie: String,
+    }
+
+    pub struct Response {}
+
+    impl IncomingRequest for Request {
+        type EndpointError = Error;
+        type OutgoingResponse = Response;
+
+        const METADATA: Metadata = METADATA;
+
+        fn try_from_http_request<B, S>(
+            req: http::Request<B>,
+            _path_args: &[S],
+        ) -> Result<Self, FromHttpRequestError>
+        where
+            B: AsRef<[u8]>,
+            S: AsRef<str>,
+        {
+            if !(req.method() == METADATA.method
+                || req.method() == Method::HEAD && METADATA.method == Method::GET)
+            {
+                return Err(FromHttpRequestError::MethodMismatch {
+                    expected: METADATA.method,
+                    received: req.method().clone(),
+                });
+            }
+
+            let response: AuthorizationResponse =
+                serde_html_form::from_str(req.uri().query().unwrap_or(""))?;
+
+            let Some(cookie) = req
+                .headers()
+                .typed_get()
+                .and_then(|cookie: headers::Cookie| {
+                    cookie.get(SSO_SESSION_COOKIE).map(str::to_owned)
+                })
+            else {
+                return Err(HeaderDeserializationError::MissingHeader(
+                    "Cookie".to_owned(),
+                ))?;
+            };
+
+            Ok(Self { response, cookie })
+        }
+    }
+
+    impl OutgoingResponse for Response {
+        fn try_into_http_response<T: Default + bytes::BufMut>(
+            self,
+        ) -> Result<http::Response<T>, ruma::api::error::IntoHttpError> {
+            todo!()
+        }
     }
 }
