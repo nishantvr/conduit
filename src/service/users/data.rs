@@ -212,6 +212,14 @@ pub trait Data: Send + Sync {
 
     fn get_filter(&self, user_id: &UserId, filter_id: &str) -> Result<Option<FilterDefinition>>;
 
+    fn create_refresh_token(&self, access_token: &str) -> Result<(String, u64)>;
+
+    fn refresh_to_access_token(&self, refresh_token: &str) -> Result<Option<String>>;
+
+    fn get_access_token_ttl(&self, access_token: &str) -> Result<Option<u64>>;
+
+    fn get_refresh_token_ttl(&self, refresh_token: &str) -> Result<Option<u64>>;
+
     // Creates an OpenID token, which can be used to prove that a user has access to an account (primarily for integrations)
     fn create_openid_token(&self, user_id: &UserId) -> Result<(String, u64)>;
 

@@ -47,6 +47,8 @@ pub struct Config {
     #[serde(default = "false_fn")]
     pub allow_registration: bool,
     pub registration_token: Option<String>,
+    #[serde(default, flatten)]
+    pub refresh_token: RefreshTokenConfig,
     #[serde(default = "default_openid_token_ttl")]
     pub openid_token_ttl: u64,
     #[serde(default = "true_fn")]
@@ -99,6 +101,14 @@ pub struct TlsConfig {
 pub struct WellKnownConfig {
     pub client: Option<Url>,
     pub server: Option<OwnedServerName>,
+}
+
+#[derive(Clone, Debug, Deserialize, Default)]
+pub struct RefreshTokenConfig {
+    #[serde(default = "default_refresh_token_ttl")]
+    pub ttl: u64,
+    #[serde(default = "default_access_token_ttl")]
+    pub access_token_ttl: u64,
 }
 
 const DEPRECATED_KEYS: &[&str] = &["cache_capacity"];
@@ -302,6 +312,14 @@ fn default_log() -> String {
 
 fn default_turn_ttl() -> u64 {
     60 * 60 * 24
+}
+
+fn default_refresh_token_ttl() -> u64 {
+    60 * 60
+}
+
+fn default_access_token_ttl() -> u64 {
+    60 * 5
 }
 
 fn default_openid_token_ttl() -> u64 {
