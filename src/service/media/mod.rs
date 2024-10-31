@@ -28,20 +28,18 @@ pub struct FileMeta {
 #[derive(Serialize, Default)]
 pub struct UrlPreviewData {
     #[serde(
-        skip_serializing_if = "Option::is_none",
         rename(serialize = "og:title")
     )]
-    pub title: Option<String>,
+    pub title: String,
     #[serde(
         skip_serializing_if = "Option::is_none",
         rename(serialize = "og:description")
     )]
     pub description: Option<String>,
     #[serde(
-        skip_serializing_if = "Option::is_none",
         rename(serialize = "og:image")
     )]
-    pub image: Option<String>,
+    pub image: String,
     #[serde(
         skip_serializing_if = "Option::is_none",
         rename(serialize = "matrix:image:size")

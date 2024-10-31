@@ -77,7 +77,7 @@ async fn download_image(
     };
 
     Ok(UrlPreviewData {
-        image: Some(mxc),
+        image: mxc,
         image_size: Some(image.len()),
         image_width: width,
         image_height: height,
@@ -118,7 +118,7 @@ async fn download_html(
 
     let props = html.opengraph.properties;
     /* use OpenGraph title/description, but fall back to HTML if not available */
-    data.title = props.get("title").cloned().or(html.title);
+    data.title = props.get("title").cloned().or(html.title).unwrap_or(String::from(url));
     data.description = props.get("description").cloned().or(html.description);
     Ok(data)
 }
@@ -192,7 +192,7 @@ async fn request_url_preview(url: &Url) -> Result<UrlPreviewData> {
 
     let content_type = match response
         .headers()
-        .get(reqwest::header::CONTENT_TYPE)
+        .get(CONTENT_TYPE)
         .and_then(|x| x.to_str().ok())
     {
         Some(ct) => ct,

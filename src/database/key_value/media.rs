@@ -78,10 +78,7 @@ impl service::media::Data for KeyValueDatabase {
         value.extend_from_slice(&timestamp.as_secs().to_be_bytes());
         value.push(0xff);
         value.extend_from_slice(
-            data.title
-                .as_ref()
-                .map(|t| t.as_bytes())
-                .unwrap_or_default(),
+            data.title.as_bytes(),
         );
         value.push(0xff);
         value.extend_from_slice(
@@ -92,10 +89,7 @@ impl service::media::Data for KeyValueDatabase {
         );
         value.push(0xff);
         value.extend_from_slice(
-            data.image
-                .as_ref()
-                .map(|i| i.as_bytes())
-                .unwrap_or_default(),
+            data.image.as_bytes(),
         );
         value.push(0xff);
         value.extend_from_slice(&data.image_size.unwrap_or(0).to_be_bytes());
@@ -119,13 +113,10 @@ impl service::media::Data for KeyValueDatabase {
             Some(0) => None,
             x => x,
         };
-        let title = match values
+        let title = values
             .next()
             .and_then(|b| String::from_utf8(b.to_vec()).ok())
-        {
-            Some(s) if s.is_empty() => None,
-            x => x,
-        };
+            .unwrap_or_default();
         let description = match values
             .next()
             .and_then(|b| String::from_utf8(b.to_vec()).ok())
@@ -133,13 +124,10 @@ impl service::media::Data for KeyValueDatabase {
             Some(s) if s.is_empty() => None,
             x => x,
         };
-        let image = match values
+        let image = values
             .next()
             .and_then(|b| String::from_utf8(b.to_vec()).ok())
-        {
-            Some(s) if s.is_empty() => None,
-            x => x,
-        };
+            .unwrap_or_default();
         let image_size = match values
             .next()
             .map(|b| usize::from_be_bytes(b.try_into().expect("valid BE array")))
