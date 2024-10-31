@@ -324,8 +324,8 @@ impl Service {
         self.config.allow_federation
     }
 
-    pub fn url_preview_allowlist(&self) -> &Vec<String> {
-        &self.config.url_preview_allowlist
+    pub fn url_preview_allowlist(&self) -> impl Iterator<Item=&str> {
+        self.config.url_preview_allowlist.iter().map(|x| x.as_str())
     }
 
     pub fn allow_room_creation(&self) -> bool {
