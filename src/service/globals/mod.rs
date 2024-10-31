@@ -7,6 +7,7 @@ use ruma::{
 
 use crate::api::server_server::DestinationResponse;
 
+use crate::config::UrlPreviewConfig;
 use crate::{services, Config, Error, Result};
 use futures_util::FutureExt;
 use hickory_resolver::TokioAsyncResolver;
@@ -324,8 +325,8 @@ impl Service {
         self.config.allow_federation
     }
 
-    pub fn url_preview_allowlist(&self) -> impl Iterator<Item=&str> {
-        self.config.url_preview_allowlist.iter().map(|x| x.as_str())
+    pub fn url_previews(&self) -> &UrlPreviewConfig {
+        &self.config.url_previews
     }
 
     pub fn allow_room_creation(&self) -> bool {

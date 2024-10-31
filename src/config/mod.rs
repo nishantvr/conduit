@@ -4,12 +4,14 @@ use std::{
     net::{IpAddr, Ipv4Addr},
 };
 
+use wild_carded_domain::WildCardedDomain;
 use ruma::{OwnedServerName, RoomVersionId};
 use serde::{de::IgnoredAny, Deserialize};
 use tracing::warn;
 use url::Url;
 
 mod proxy;
+mod wild_carded_domain;
 
 use self::proxy::ProxyConfig;
 
@@ -85,8 +87,8 @@ pub struct Config {
 
     pub emergency_password: Option<String>,
 
-    #[serde(default = "Vec::new")]
-    pub url_preview_allowlist: Vec<String>,
+    #[serde(default)]
+    pub url_previews: UrlPreviewConfig,
 
     #[serde(flatten)]
     pub catchall: BTreeMap<String, IgnoredAny>,
@@ -102,6 +104,35 @@ pub struct TlsConfig {
 pub struct WellKnownConfig {
     pub client: Option<Url>,
     pub server: Option<OwnedServerName>,
+}
+
+#[derive(Clone, Debug, Deserialize, Default)]
+pub struct UrlPreviewConfig {
+    pub default: UrlPreviewPermission,
+    pub exceptions: Vec<WildCardedDomain>,
+}
+
+#[derive(Clone, Debug, Deserialize, Default)]
+pub enum UrlPreviewPermission {
+    Allow,
+    #[default]
+    Forbid,
+}
+impl UrlPreviewPermission {
+    pub fn invert(&self) -> Self {
+        match self {
+            UrlPreviewPermission::Allow => UrlPreviewPermission::Forbid,
+            UrlPreviewPermission::Forbid => UrlPreviewPermission::Allow,
+        }
+    }
+}
+impl fmt::Display for UrlPreviewPermission {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            UrlPreviewPermission::Allow => write!(f, "ALLOW"),
+            UrlPreviewPermission::Forbid => write!(f, "FORBID"),
+        }
+    }
 }
 
 const DEPRECATED_KEYS: &[&str] = &["cache_capacity"];
@@ -235,7 +266,14 @@ impl fmt::Display for Config {
             }),
             ("Well-known server name", well_known_server.as_str()),
             ("Well-known client URL", &self.well_known_client()),
-            ("URL preview allowlist", &self.url_preview_allowlist.join(", ")),
+            ("URL preview", {
+                let mut lst = vec![];
+                for exc in &self.url_previews.exceptions {
+                    lst.push(format!("{} {}", self.url_previews.default.invert(), exc));
+                }
+                lst.push(format!("{} {}", self.url_previews.default, "*"));
+                &lst.join(", ")
+            }),
         ];
 
         let mut msg: String = "Active config values:\n\n".to_owned();

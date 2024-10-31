@@ -3,7 +3,10 @@
 
 use std::time::Duration;
 
-use crate::{service::media::{FileMeta, UrlPreviewData}, services, utils, Error, Result, Ruma};
+use crate::{
+    service::media::{FileMeta, UrlPreviewData},
+    config::UrlPreviewPermission,
+    services, utils, Error, Result, Ruma};
 use http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use ruma::{
     api::{
@@ -11,7 +14,7 @@ use ruma::{
             authenticated_media::{
                 get_content, get_content_as_filename, get_content_thumbnail, get_media_config,
             },
-            error::{ErrorKind, RetryAfter},
+            error::ErrorKind,
             media::{
                 self, create_content, get_media_preview,
             },
@@ -174,6 +177,7 @@ fn url_request_allowed(addr: &IpAddr) -> bool {
     }
 }
 
+/// Generate URL preview data from the given URL
 async fn request_url_preview(url: &Url) -> Result<UrlPreviewData> {
     // resolve host to IP to ensure it's not a local IP (host guaranteed to not be None)
     let dns_resolver = services().globals.dns_resolver();
@@ -219,6 +223,7 @@ async fn request_url_preview(url: &Url) -> Result<UrlPreviewData> {
     Ok(data)
 }
 
+/// Retrieve URL preview data from database if available, or generate it
 async fn get_url_preview(url: &Url) -> Result<UrlPreviewData> {
     if let Some(preview) = services().media.get_url_preview(url.as_str()).await {
         return Ok(preview);
@@ -246,25 +251,15 @@ async fn get_url_preview(url: &Url) -> Result<UrlPreviewData> {
 fn url_preview_allowed(url: &Url) -> bool {
     // host's existence is already verified in get_media_preview_route, unwrap is safe
     let host = url.host_str().unwrap().to_lowercase();
-    let host_parts_iter = host
-        .char_indices()
-        .filter_map(|(i, c)| {
-            if i == 0 {
-                Some(host.as_str())
-            }
-            else if c == '.' {
-                Some(&host[i+1..])
-            }
-            else {
-                None
-            }
-        })
-        .rev().skip(1); // don't match TLDs
-
-    let ret = ["*"].into_iter().chain(host_parts_iter).any(|nld| {
-        services().globals.url_preview_allowlist().any(|a| a == nld)
-    });
-    ret // temp variable to avoid returning from the closure
+    let preview_config = services().globals.url_previews();
+    match preview_config.default {
+        UrlPreviewPermission::Forbid => {
+            preview_config.exceptions.iter().any(|ex| ex.matches(&host))
+        },
+        UrlPreviewPermission::Allow => {
+            !preview_config.exceptions.iter().any(|ex| ex.matches(&host))
+        },
+    }
 }
 
 /// # `GET /_matrix/media/r0/preview_url`
