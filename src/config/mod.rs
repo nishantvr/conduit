@@ -110,6 +110,7 @@ pub struct WellKnownConfig {
 pub struct UrlPreviewConfig {
     pub default: UrlPreviewPermission,
     pub exceptions: Vec<WildCardedDomain>,
+    pub use_spamhaus_denylist: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]
