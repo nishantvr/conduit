@@ -50,7 +50,6 @@ pub struct KeyValueDatabase {
     pub(super) userdeviceid_metadata: Arc<dyn KvTree>, // This is also used to check if a device exists
     pub(super) userid_devicelistversion: Arc<dyn KvTree>, // DevicelistVersion = u64
     pub(super) token_userdeviceid: Arc<dyn KvTree>,
-
     pub(super) onetimekeyid_onetimekeys: Arc<dyn KvTree>, // OneTimeKeyId = UserId + DeviceKeyId
     pub(super) userid_lastonetimekeyupdate: Arc<dyn KvTree>, // LastOneTimeKeyUpdate = Count
     pub(super) keychangeid_userid: Arc<dyn KvTree>,       // KeyChangeId = UserId/RoomId + Count
@@ -63,6 +62,9 @@ pub struct KeyValueDatabase {
     pub(super) userfilterid_filter: Arc<dyn KvTree>, // UserFilterId = UserId + FilterId
 
     pub(super) todeviceid_events: Arc<dyn KvTree>, // ToDeviceId = UserId + DeviceId + Count
+
+    pub(super) userid_providersubjectid: Arc<dyn KvTree>,
+    pub(super) providersubjectid_userid: Arc<dyn KvTree>,
 
     //pub uiaa: uiaa::Uiaa,
     pub(super) userdevicesessionid_uiaainfo: Arc<dyn KvTree>, // User-interactive authentication
@@ -297,6 +299,9 @@ impl KeyValueDatabase {
             openidtoken_expiresatuserid: builder.open_tree("openidtoken_expiresatuserid")?,
             userfilterid_filter: builder.open_tree("userfilterid_filter")?,
             todeviceid_events: builder.open_tree("todeviceid_events")?,
+
+            userid_providersubjectid: builder.open_tree("userid_providersubjectid")?,
+            providersubjectid_userid: builder.open_tree("providersubjectid_userid")?,
 
             userdevicesessionid_uiaainfo: builder.open_tree("userdevicesessionid_uiaainfo")?,
             userdevicesessionid_uiaarequest: RwLock::new(BTreeMap::new()),
@@ -1049,6 +1054,8 @@ impl KeyValueDatabase {
         db.presenceid_presence.clear()?;
 
         services().admin.start_handler();
+
+        services().sso.start_handler().await?;
 
         // Set emergency access for the conduit user
         match set_emergency_access() {

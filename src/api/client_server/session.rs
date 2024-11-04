@@ -1,5 +1,6 @@
 use super::{DEVICE_ID_LENGTH, TOKEN_LENGTH};
-use crate::{services, utils, Error, Result, Ruma};
+use crate::{service::sso::LoginToken, services, utils, Error, Result, Ruma};
+use jsonwebtoken::{Algorithm, Validation};
 use ruma::{
     api::client::{
         error::ErrorKind,
@@ -24,10 +25,19 @@ struct Claims {
 pub async fn get_login_types_route(
     _body: Ruma<get_login_types::v3::Request>,
 ) -> Result<get_login_types::v3::Response> {
-    Ok(get_login_types::v3::Response::new(vec![
+    let identity_providers: Vec<_> = services().sso.login_type().collect();
+    let mut flows = vec![
         get_login_types::v3::LoginType::Password(Default::default()),
         get_login_types::v3::LoginType::ApplicationService(Default::default()),
-    ]))
+    ];
+
+    if !identity_providers.is_empty() {
+        flows.push(get_login_types::v3::LoginType::Sso(
+            get_login_types::v3::SsoLoginType { identity_providers },
+        ));
+    }
+
+    Ok(get_login_types::v3::Response::new(flows))
 }
 
 /// # `POST /_matrix/client/r0/login`
@@ -101,35 +111,64 @@ pub async fn login_route(body: Ruma<login::v3::Request>) -> Result<login::v3::Re
             user_id
         }
         login::v3::LoginInfo::Token(login::v3::Token { token }) => {
-            if let Some(jwt_decoding_key) = services().globals.jwt_decoding_key() {
-                let token = jsonwebtoken::decode::<Claims>(
-                    token,
-                    jwt_decoding_key,
-                    &jsonwebtoken::Validation::default(),
-                )
-                .map_err(|_| Error::BadRequest(ErrorKind::InvalidUsername, "Token is invalid."))?;
-                let username = token.claims.sub.to_lowercase();
-                let user_id =
-                    UserId::parse_with_server_name(username, services().globals.server_name())
-                        .map_err(|_| {
-                            Error::BadRequest(ErrorKind::InvalidUsername, "Username is invalid.")
-                        })?;
+            match (
+                services().globals.jwt_decoding_key(),
+                services().globals.config.idps.is_empty(),
+            ) {
+                (_, false) => {
+                    let mut v = Validation::new(Algorithm::HS256);
 
-                if services().appservice.is_exclusive_user_id(&user_id).await {
+                    v.set_required_spec_claims(&["sub", "exp", "aud", "iss"]);
+                    v.validate_aud = false;
+                    v.validate_nbf = false;
+
+                    services()
+                        .globals
+                        .validate_claims::<LoginToken>(token, Some(&v))
+                        .map(LoginToken::audience)
+                        .map_err(|e| {
+                            tracing::warn!("Invalid token: {}", e);
+
+                            Error::BadRequest(ErrorKind::InvalidParam, "Invalid token.")
+                        })?
+                }
+                (Some(jwt_decoding_key), _) => {
+                    let token = jsonwebtoken::decode::<Claims>(
+                        token,
+                        jwt_decoding_key,
+                        &Validation::default(),
+                    )
+                    .map_err(|_| {
+                        Error::BadRequest(ErrorKind::InvalidUsername, "Token is invalid.")
+                    })?;
+                    let username = token.claims.sub.to_lowercase();
+                    let user_id =
+                        UserId::parse_with_server_name(username, services().globals.server_name())
+                            .map_err(|_| {
+                                Error::BadRequest(
+                                    ErrorKind::InvalidUsername,
+                                    "Username is invalid.",
+                                )
+                            })?;
+
+                    if services().appservice.is_exclusive_user_id(&user_id).await {
+                        return Err(Error::BadRequest(
+                            ErrorKind::Exclusive,
+                            "User id reserved by appservice.",
+                        ));
+                    }
+
+                    user_id
+                }
+                (None, _) => {
                     return Err(Error::BadRequest(
-                        ErrorKind::Exclusive,
-                        "User id reserved by appservice.",
+                        ErrorKind::Unknown,
+                        "Token login is not supported (server has no jwt decoding key).",
                     ));
                 }
-
-                user_id
-            } else {
-                return Err(Error::BadRequest(
-                    ErrorKind::Unknown,
-                    "Token login is not supported (server has no jwt decoding key).",
-                ));
             }
         }
+
         login::v3::LoginInfo::ApplicationService(login::v3::ApplicationService {
             identifier,
             user,

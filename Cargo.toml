@@ -35,13 +35,17 @@ axum = { version = "0.7", default-features = false, features = [
   "json",
   "matched-path",
 ], optional = true }
-axum-extra = { version = "0.9", features = ["typed-header"] }
+axum-extra = { version = "0.9", features = ["cookie", "typed-header"] }
 axum-server = { version = "0.6", features = ["tls-rustls"] }
 tower = { version = "0.4.13", features = ["util"] }
 tower-http = { version = "0.5", features = [
   "add-extension",
   "cors",
+  "follow-redirect",
+  "map-request-body",
   "sensitive-headers",
+  "set-header",
+  "timeout",
   "trace",
   "util",
 ] }
@@ -171,6 +175,16 @@ features = ["lz4", "multi-threaded-cf", "zstd"]
 optional = true
 package = "rust-rocksdb"
 version = "0.25"
+
+[dependencies.mas-http]
+features = ["client"]
+git = "https://github.com/matrix-org/matrix-authentication-service"
+rev = "fbc360d1a94ef2ebf63d979bb403228a700f43c8"
+
+[dependencies.mas-oidc-client]
+features = []
+git = "https://github.com/matrix-org/matrix-authentication-service"
+rev = "fbc360d1a94ef2ebf63d979bb403228a700f43c8"
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", features = ["resource"] }

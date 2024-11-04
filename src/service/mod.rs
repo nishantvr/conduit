@@ -19,6 +19,7 @@ pub mod pdu;
 pub mod pusher;
 pub mod rooms;
 pub mod sending;
+pub mod sso;
 pub mod transaction_ids;
 pub mod uiaa;
 pub mod users;
@@ -35,6 +36,7 @@ pub struct Services {
     pub globals: globals::Service,
     pub key_backups: key_backups::Service,
     pub media: media::Service,
+    pub sso: Arc<sso::Service>,
     pub sending: Arc<sending::Service>,
 }
 
@@ -51,6 +53,7 @@ impl Services {
             + key_backups::Data
             + media::Data
             + sending::Data
+            + sso::Data
             + 'static,
     >(
         db: &'static D,
@@ -120,6 +123,7 @@ impl Services {
             key_backups: key_backups::Service { db },
             media: media::Service { db },
             sending: sending::Service::build(db, &config),
+            sso: sso::Service::build(db)?,
 
             globals: globals::Service::load(db, config)?,
         })
