@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Arc, Mutex as StdMutex},
+    sync::{Arc, Mutex as StdMutex, RwLock as StdRwLock},
 };
 
 use lru_cache::LruCache;
@@ -118,7 +118,10 @@ impl Services {
             account_data: account_data::Service { db },
             admin: admin::Service::build(),
             key_backups: key_backups::Service { db },
-            media: media::Service { db },
+            media: media::Service {
+                db,
+                url_preview_mutex: StdRwLock::new(HashMap::new()),
+            },
             sending: sending::Service::build(db, &config),
 
             globals: globals::Service::load(db, config)?,

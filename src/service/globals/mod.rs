@@ -7,7 +7,7 @@ use ruma::{
 
 use crate::api::server_server::DestinationResponse;
 
-use crate::{services, Config, Error, Result};
+use crate::{config::UrlPreviewConfig, services, Config, Error, Result};
 use futures_util::FutureExt;
 use hickory_resolver::TokioAsyncResolver;
 use hyper_util::client::legacy::connect::dns::{GaiResolver, Name as HyperName};
@@ -322,6 +322,10 @@ impl Service {
 
     pub fn allow_federation(&self) -> bool {
         self.config.allow_federation
+    }
+
+    pub fn url_previews(&self) -> &UrlPreviewConfig {
+        &self.config.url_previews
     }
 
     pub fn allow_room_creation(&self) -> bool {
