@@ -1,12 +1,14 @@
+use std::time::Duration;
+
 use super::{DEVICE_ID_LENGTH, TOKEN_LENGTH};
 use crate::{services, utils, Error, Result, Ruma};
 use ruma::{
     api::client::{
         error::ErrorKind,
-        session::{get_login_types, login, logout, logout_all},
+        session::{get_login_types, login, logout, logout_all, refresh_token},
         uiaa::UserIdentifier,
     },
-    UserId,
+    OwnedDeviceId, UserId,
 };
 use serde::Deserialize;
 use tracing::{info, warn};
@@ -179,7 +181,16 @@ pub async fn login_route(body: Ruma<login::v3::Request>) -> Result<login::v3::Re
         .unwrap_or_else(|| utils::random_string(DEVICE_ID_LENGTH).into());
 
     // Generate a new token for the device
-    let token = utils::random_string(TOKEN_LENGTH);
+    let access_token = utils::random_string(TOKEN_LENGTH);
+
+    let (refresh_token, expires_at) = match body.refresh_token {
+        false => (None, None),
+        _ => services()
+            .users
+            .create_refresh_token(&access_token)
+            .map(Some)
+            .map(Option::unzip)?,
+    };
 
     // Determine if device_id was provided and exists in the db for this user
     let device_exists = body.device_id.as_ref().map_or(false, |device_id| {
@@ -190,12 +201,14 @@ pub async fn login_route(body: Ruma<login::v3::Request>) -> Result<login::v3::Re
     });
 
     if device_exists {
-        services().users.set_token(&user_id, &device_id, &token)?;
+        services()
+            .users
+            .set_token(&user_id, &device_id, &access_token)?;
     } else {
         services().users.create_device(
             &user_id,
             &device_id,
-            &token,
+            &access_token,
             body.initial_device_display_name.clone(),
         )?;
     }
@@ -206,12 +219,14 @@ pub async fn login_route(body: Ruma<login::v3::Request>) -> Result<login::v3::Re
     #[allow(deprecated)]
     Ok(login::v3::Response {
         user_id,
-        access_token: token,
+        access_token,
         home_server: Some(services().globals.server_name().to_owned()),
         device_id,
         well_known: None,
-        refresh_token: None,
-        expires_in: None,
+        refresh_token,
+        expires_in: expires_at
+            .map(|n| n.checked_sub(utils::millis_since_unix_epoch()).expect(""))
+            .map(Duration::from_millis),
     })
 }
 
@@ -276,4 +291,50 @@ pub async fn logout_all_route(
     }
 
     Ok(logout_all::v3::Response::new())
+}
+
+pub async fn refresh_token_route(
+    body: Ruma<refresh_token::v3::Request>,
+) -> Result<refresh_token::v3::Response> {
+    let expires_at = services()
+        .users
+        .get_refresh_token_ttl(&body.refresh_token)?
+        .ok_or_else(|| {
+            Error::BadRequest(
+                ErrorKind::UnknownToken { soft_logout: false },
+                "Unknown refresh token.",
+            )
+        })?;
+    if expires_at < utils::millis_since_unix_epoch() {
+        return Err(Error::BadRequest(
+            ErrorKind::UnknownToken { soft_logout: false },
+            "Expired refresh token.",
+        ));
+    }
+
+    let (user_id, device_id) = {
+        let access_token = services()
+            .users
+            .refresh_to_access_token(&body.refresh_token)?
+            .expect("");
+        services().users.find_from_token(&access_token)?.expect("")
+    };
+
+    let access_token = utils::random_string(TOKEN_LENGTH);
+    let (refresh_token, expires_at) = services().users.create_refresh_token(&access_token)?;
+
+    let device_id: OwnedDeviceId = device_id.into();
+    services()
+        .users
+        .set_token(&user_id, &device_id, &access_token)?;
+
+    Ok(refresh_token::v3::Response {
+        access_token,
+        refresh_token: Some(refresh_token),
+        expires_in_ms: Some(Duration::from_millis(
+            expires_at
+                .checked_sub(utils::millis_since_unix_epoch())
+                .expect(""),
+        )),
+    })
 }

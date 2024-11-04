@@ -945,6 +945,60 @@ impl service::users::Data for KeyValueDatabase {
         }
     }
 
+    fn create_refresh_token(&self, access_token: &str) -> Result<(String, u64)> {
+        let crate::config::RefreshTokenConfig {
+            ttl,
+            access_token_ttl,
+        } = services().globals.config.refresh_token;
+
+        let refresh_token = utils::random_string(TOKEN_LENGTH);
+
+        let mut value = refresh_token.as_bytes().to_vec();
+        value.extend_from_slice(
+            &utils::millis_since_unix_epoch()
+                .checked_add(access_token_ttl * 1000)
+                .expect("time is valid")
+                .to_be_bytes(),
+        );
+
+        self.accesstoken_refreshtokenttl
+            .insert(access_token.as_bytes(), &value)?;
+
+        let mut value = access_token.as_bytes().to_vec();
+        value.extend_from_slice(
+            &utils::millis_since_unix_epoch()
+                .checked_add(ttl * 1000)
+                .expect("time is valid")
+                .to_be_bytes(),
+        );
+
+        self.refreshtoken_accesstokenttl
+            .insert(refresh_token.as_bytes(), &value)?;
+
+        Ok((refresh_token, access_token_ttl))
+    }
+
+    fn refresh_to_access_token(&self, refresh_token: &str) -> Result<Option<String>> {
+        Ok(self
+            .refreshtoken_accesstokenttl
+            .get(refresh_token.as_bytes())?
+            .map(|v| utils::string_from_bytes(&v[..TOKEN_LENGTH]).expect("")))
+    }
+
+    fn get_access_token_ttl(&self, access_token: &str) -> Result<Option<u64>> {
+        Ok(self
+            .accesstoken_refreshtokenttl
+            .get(access_token.as_bytes())?
+            .map(|v| u64::from_be_bytes(v[TOKEN_LENGTH..].try_into().expect(""))))
+    }
+
+    fn get_refresh_token_ttl(&self, refresh_token: &str) -> Result<Option<u64>> {
+        Ok(self
+            .refreshtoken_accesstokenttl
+            .get(refresh_token.as_bytes())?
+            .map(|v| u64::from_be_bytes(v[TOKEN_LENGTH..].try_into().expect(""))))
+    }
+
     // Creates an OpenID token, which can be used to prove that a user has access to an account (primarily for integrations)
     fn create_openid_token(&self, user_id: &UserId) -> Result<(String, u64)> {
         let token = utils::random_string(TOKEN_LENGTH);

@@ -59,6 +59,8 @@ pub struct KeyValueDatabase {
     pub(super) userid_selfsigningkeyid: Arc<dyn KvTree>,
     pub(super) userid_usersigningkeyid: Arc<dyn KvTree>,
     pub(super) openidtoken_expiresatuserid: Arc<dyn KvTree>, // expiresatuserid  = expiresat + userid
+    pub(super) accesstoken_refreshtokenttl: Arc<dyn KvTree>,
+    pub(super) refreshtoken_accesstokenttl: Arc<dyn KvTree>,
 
     pub(super) userfilterid_filter: Arc<dyn KvTree>, // UserFilterId = UserId + FilterId
 
@@ -295,6 +297,8 @@ impl KeyValueDatabase {
             userid_selfsigningkeyid: builder.open_tree("userid_selfsigningkeyid")?,
             userid_usersigningkeyid: builder.open_tree("userid_usersigningkeyid")?,
             openidtoken_expiresatuserid: builder.open_tree("openidtoken_expiresatuserid")?,
+            accesstoken_refreshtokenttl: builder.open_tree("accesstoken_refreshtokenttl")?,
+            refreshtoken_accesstokenttl: builder.open_tree("refreshtoken_accesstokenttl")?,
             userfilterid_filter: builder.open_tree("userfilterid_filter")?,
             todeviceid_events: builder.open_tree("todeviceid_events")?,
 

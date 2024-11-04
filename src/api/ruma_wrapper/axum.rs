@@ -23,7 +23,7 @@ use serde::Deserialize;
 use tracing::{debug, error, warn};
 
 use super::{Ruma, RumaResponse};
-use crate::{service::appservice::RegistrationInfo, services, Error, Result};
+use crate::{service::appservice::RegistrationInfo, services, utils, Error, Result};
 
 enum Token {
     Appservice(Box<RegistrationInfo>),
@@ -87,6 +87,17 @@ where
             if let Some(reg_info) = services().appservice.find_from_token(token).await {
                 Token::Appservice(Box::new(reg_info.clone()))
             } else if let Some((user_id, device_id)) = services().users.find_from_token(token)? {
+                if services()
+                    .users
+                    .get_access_token_ttl(token)?
+                    .is_some_and(|expires_at| expires_at < utils::millis_since_unix_epoch())
+                {
+                    return Err(Error::BadRequest(
+                        ErrorKind::UnknownToken { soft_logout: true },
+                        "Expired access token.",
+                    ));
+                }
+
                 Token::User((user_id, OwnedDeviceId::from(device_id)))
             } else {
                 Token::Invalid

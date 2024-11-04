@@ -593,6 +593,22 @@ impl Service {
         self.db.get_filter(user_id, filter_id)
     }
 
+    pub fn create_refresh_token(&self, access_token: &str) -> Result<(String, u64)> {
+        self.db.create_refresh_token(access_token)
+    }
+
+    pub fn refresh_to_access_token(&self, refresh_token: &str) -> Result<Option<String>> {
+        self.db.refresh_to_access_token(refresh_token)
+    }
+
+    pub fn get_access_token_ttl(&self, access_token: &str) -> Result<Option<u64>> {
+        self.db.get_access_token_ttl(access_token)
+    }
+
+    pub fn get_refresh_token_ttl(&self, refresh_token: &str) -> Result<Option<u64>> {
+        self.db.get_refresh_token_ttl(refresh_token)
+    }
+
     // Creates an OpenID token, which can be used to prove that a user has access to an account (primarily for integrations)
     pub fn create_openid_token(&self, user_id: &UserId) -> Result<(String, u64)> {
         self.db.create_openid_token(user_id)
