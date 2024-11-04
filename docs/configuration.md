@@ -56,6 +56,7 @@ The `global` section contains the following fields:
 | `turn_password` | `string` | The TURN password | `""` |
 | `turn_uris` | `array` | The TURN URIs | `[]` |
 | `turn_secret` | `string` | The TURN secret | `""` |
+| `turn_secret_file` | `string` | Path to a file containing the TURN secret | `""` |
 | `turn_ttl` | `integer` | The TURN TTL in seconds | `86400` |
 | `emergency_password` | `string` | Set a password to login as the `conduit` user in case of emergency | N/A |
 | `well_known` | `table` | Used for [delegation](delegation.md) | See [delegation](delegation.md) |
@@ -94,7 +95,7 @@ An array of tables that contain the following fields:
 
 Both `include` and `exclude` allow for glob pattern matching.
 ##### Example
-In this example, all requests to domains ending in `.onion` and `matrix.secretly-an-onion-domain.xyz` 
+In this example, all requests to domains ending in `.onion` and `matrix.secretly-an-onion-domain.xyz`
 will be proxied via `socks://localhost:9050`, except for domains ending in `.myspecial.onion`. You can add as many `by_domain` tables as you need.
 ```toml
 [[global.proxy.by_domain]]

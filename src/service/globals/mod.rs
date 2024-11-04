@@ -33,7 +33,7 @@ use std::{
 };
 use tokio::sync::{broadcast, watch::Receiver, Mutex, RwLock, Semaphore};
 use tower_service::Service as TowerService;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use base64::{engine::general_purpose, Engine as _};
 
@@ -372,8 +372,21 @@ impl Service {
         &self.config.turn_username
     }
 
-    pub fn turn_secret(&self) -> &String {
-        &self.config.turn_secret
+    pub fn turn_secret(&self) -> String {
+        if !self.config.turn_secret.is_empty() || self.config.turn_secret_file.is_empty() {
+            return self.config.turn_secret.clone();
+        }
+
+        match fs::read_to_string(&self.config.turn_secret_file) {
+            Ok(turn_secret) => turn_secret,
+            Err(e) => {
+                warn!(
+                    "Could not read from \"{}\": {e}",
+                    &self.config.turn_secret_file
+                );
+                String::default()
+            }
+        }
     }
 
     pub fn emergency_password(&self) -> &Option<String> {

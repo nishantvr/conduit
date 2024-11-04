@@ -80,6 +80,8 @@ pub struct Config {
     pub turn_uris: Vec<String>,
     #[serde(default)]
     pub turn_secret: String,
+    #[serde(default)]
+    pub turn_secret_file: String,
     #[serde(default = "default_turn_ttl")]
     pub turn_ttl: u64,
 
@@ -215,10 +217,12 @@ impl fmt::Display for Config {
                 }
             }),
             ("TURN secret", {
-                if self.turn_secret.is_empty() {
-                    "not set"
-                } else {
+                if !self.turn_secret.is_empty() {
                     "set"
+                } else if !self.turn_secret_file.is_empty() {
+                    &format!("set in {}", self.turn_secret_file)
+                } else {
+                    "not set"
                 }
             }),
             ("Turn TTL", &self.turn_ttl.to_string()),
