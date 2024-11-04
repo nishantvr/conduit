@@ -1,8 +1,8 @@
 use reqwest::{Proxy, Url};
 use serde::Deserialize;
 
-use crate::Result;
 use super::wild_carded_domain::WildCardedDomain;
+use crate::Result;
 
 /// ## Examples:
 /// - No proxy (default):

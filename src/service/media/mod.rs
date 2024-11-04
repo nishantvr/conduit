@@ -1,7 +1,7 @@
 mod data;
 use std::{
-    io::Cursor,
     collections::HashMap,
+    io::Cursor,
     sync::{Arc, RwLock},
     time::SystemTime,
 };
@@ -12,12 +12,12 @@ use ruma::http_headers::{ContentDisposition, ContentDispositionType};
 use crate::{services, Result};
 use image::imageops::FilterType;
 
+use serde::Serialize;
 use tokio::{
     fs::File,
     io::{AsyncReadExt, AsyncWriteExt, BufReader},
     sync::Mutex,
 };
-use serde::Serialize;
 
 pub struct FileMeta {
     pub content_disposition: ContentDisposition,
@@ -27,18 +27,14 @@ pub struct FileMeta {
 
 #[derive(Serialize, Default)]
 pub struct UrlPreviewData {
-    #[serde(
-        rename(serialize = "og:title")
-    )]
+    #[serde(rename(serialize = "og:title"))]
     pub title: String,
     #[serde(
         skip_serializing_if = "Option::is_none",
         rename(serialize = "og:description")
     )]
     pub description: Option<String>,
-    #[serde(
-        rename(serialize = "og:image")
-    )]
+    #[serde(rename(serialize = "og:image"))]
     pub image: String,
     #[serde(
         skip_serializing_if = "Option::is_none",

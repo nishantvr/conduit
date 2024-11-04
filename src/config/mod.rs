@@ -4,11 +4,11 @@ use std::{
     net::{IpAddr, Ipv4Addr},
 };
 
-use wild_carded_domain::WildCardedDomain;
 use ruma::{OwnedServerName, RoomVersionId};
 use serde::{de::IgnoredAny, Deserialize};
 use tracing::warn;
 use url::Url;
+use wild_carded_domain::WildCardedDomain;
 
 mod proxy;
 mod wild_carded_domain;

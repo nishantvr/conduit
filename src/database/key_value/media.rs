@@ -1,6 +1,10 @@
 use ruma::{api::client::error::ErrorKind, http_headers::ContentDisposition};
 
-use crate::{database::KeyValueDatabase, service::{self, media::UrlPreviewData}, utils, Error, Result};
+use crate::{
+    database::KeyValueDatabase,
+    service::{self, media::UrlPreviewData},
+    utils, Error, Result,
+};
 
 impl service::media::Data for KeyValueDatabase {
     fn create_file_metadata(
@@ -73,13 +77,16 @@ impl service::media::Data for KeyValueDatabase {
         self.url_previews.remove(url.as_bytes())
     }
 
-    fn set_url_preview(&self, url: &str, data: &UrlPreviewData, timestamp: std::time::Duration) -> Result<()> {
+    fn set_url_preview(
+        &self,
+        url: &str,
+        data: &UrlPreviewData,
+        timestamp: std::time::Duration,
+    ) -> Result<()> {
         let mut value = Vec::<u8>::new();
         value.extend_from_slice(&timestamp.as_secs().to_be_bytes());
         value.push(0xff);
-        value.extend_from_slice(
-            data.title.as_bytes(),
-        );
+        value.extend_from_slice(data.title.as_bytes());
         value.push(0xff);
         value.extend_from_slice(
             data.description
@@ -88,9 +95,7 @@ impl service::media::Data for KeyValueDatabase {
                 .unwrap_or_default(),
         );
         value.push(0xff);
-        value.extend_from_slice(
-            data.image.as_bytes(),
-        );
+        value.extend_from_slice(data.image.as_bytes());
         value.push(0xff);
         value.extend_from_slice(&data.image_size.unwrap_or(0).to_be_bytes());
         value.push(0xff);
