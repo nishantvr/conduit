@@ -1,22 +1,37 @@
+use std::{net::SocketAddr, str::FromStr};
+
 use super::{DEVICE_ID_LENGTH, SESSION_ID_LENGTH, TOKEN_LENGTH};
-use crate::{api::client_server, services, utils, Error, Result, Ruma};
+use crate::{
+    api::client_server, service::threepid, services, utils, Error, Result, Ruma, RumaResponse,
+};
+use async_smtp::{Envelope, SendableEmail, SmtpClient, SmtpTransport};
 use ruma::{
-    api::client::{
-        account::{
-            change_password, deactivate, get_3pids, get_username_availability,
-            register::{self, LoginType},
-            request_3pid_management_token_via_email, request_3pid_management_token_via_msisdn,
-            whoami, ThirdPartyIdRemovalStatus,
+    api::{
+        client::{
+            account::{
+                add_3pid, change_password, deactivate, delete_3pid, get_3pids,
+                get_username_availability,
+                register::{self, LoginType},
+                request_3pid_management_token_via_email, request_3pid_management_token_via_msisdn,
+                request_password_change_token_via_email, request_password_change_token_via_msisdn,
+                request_registration_token_via_email, request_registration_token_via_msisdn,
+                whoami, ThirdPartyIdRemovalStatus,
+            },
+            error::ErrorKind,
+            uiaa::{AuthData, AuthFlow, AuthType, UiaaInfo},
         },
-        error::ErrorKind,
-        uiaa::{AuthFlow, AuthType, UiaaInfo},
+        identity_service::association::email::validate_email_by_end_user,
     },
     events::{room::message::RoomMessageEventContent, GlobalAccountDataEventType},
-    push, UserId,
+    push,
+    thirdparty::Medium,
+    OwnedClientSecret, OwnedSessionId, UInt, UserId,
 };
+use tokio::{io::BufStream, net::TcpStream};
 use tracing::{info, warn};
 
 use register::RegistrationKind;
+use url::Url;
 
 const RANDOM_USER_ID_LENGTH: usize = 10;
 
@@ -140,35 +155,29 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
         ));
     }
 
-    // UIAA
-    let mut uiaainfo;
-    let skip_auth = if services().globals.config.registration_token.is_some() {
-        // Registration token required
-        uiaainfo = UiaaInfo {
-            flows: vec![AuthFlow {
-                stages: vec![AuthType::RegistrationToken],
-            }],
-            completed: Vec::new(),
-            params: Default::default(),
-            session: None,
-            auth_error: None,
-        };
-        body.appservice_info.is_some()
-    } else {
-        // No registration token necessary, but clients must still go through the flow
-        uiaainfo = UiaaInfo {
-            flows: vec![AuthFlow {
-                stages: vec![AuthType::Dummy],
-            }],
-            completed: Vec::new(),
-            params: Default::default(),
-            session: None,
-            auth_error: None,
-        };
-        body.appservice_info.is_some() || is_guest
-    };
+    let mut flows = Vec::new();
+    // Registration token required
+    if services().globals.config.registration_token.is_some() {
+        flows.push(AuthType::RegistrationToken)
+    }
+    // Email verification required
+    if services().globals.config.email_verification.is_some() {
+        flows.push(AuthType::EmailIdentity);
+    }
+    // No registration token or email necessary, but clients must still go through the flow
+    if flows.is_empty() {
+        flows.push(AuthType::Dummy);
+    }
 
-    if !skip_auth {
+    // UIAA
+    if body.appservice_info.is_none() && !is_guest {
+        let mut uiaainfo = UiaaInfo {
+            flows: flows.into_iter().map(|f| AuthFlow::new(vec![f])).collect(),
+            completed: Vec::new(),
+            params: Default::default(),
+            session: None,
+            auth_error: None,
+        };
         if let Some(auth) = &body.auth {
             let (worked, uiaainfo) = services().uiaa.try_auth(
                 &UserId::parse_with_server_name("", services().globals.server_name())
@@ -229,6 +238,18 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
         })
         .expect("to json always works"),
     )?;
+
+    if let Some(AuthData::EmailIdentity(data)) = &body.auth {
+        let threepid = services()
+            .threepid
+            .find_validated_token(
+                &data.thirdparty_id_creds.client_secret,
+                &data.thirdparty_id_creds.sid,
+            )?
+            .expect("we just validated this");
+
+        services().threepid.add_threepid(&user_id, &threepid)?;
+    }
 
     // Inhibit login does not work for guests
     if !is_guest && body.inhibit_login {
@@ -313,19 +334,29 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
 /// - Forgets to-device events
 /// - Triggers device list updates
 pub async fn change_password_route(
-    body: Ruma<change_password::v3::Request>,
+    mut body: Ruma<change_password::v3::Request>,
 ) -> Result<change_password::v3::Response> {
+    if services().globals.config.email_verification.is_some() {
+        body.sender_user = Some(
+            UserId::parse_with_server_name("", services().globals.server_name())
+                .expect("we know this is valid"),
+        );
+        body.sender_device = Some("".into());
+    }
+
     let sender_user = body
         .sender_user
         .as_ref()
-        // In the future password changes could be performed with UIA with 3PIDs, but we don't support that currently
         .ok_or_else(|| Error::BadRequest(ErrorKind::MissingToken, "Missing access token."))?;
     let sender_device = body.sender_device.as_ref().expect("user is authenticated");
 
+    let mut flows = vec![AuthFlow::new(vec![AuthType::Password])];
+    if services().globals.config.email_verification.is_some() {
+        flows.push(AuthFlow::new(vec![AuthType::EmailIdentity]));
+    }
+
     let mut uiaainfo = UiaaInfo {
-        flows: vec![AuthFlow {
-            stages: vec![AuthType::Password],
-        }],
+        flows,
         completed: Vec::new(),
         params: Default::default(),
         session: None,
@@ -413,10 +444,13 @@ pub async fn deactivate_route(
         .ok_or_else(|| Error::BadRequest(ErrorKind::MissingToken, "Missing access token."))?;
     let sender_device = body.sender_device.as_ref().expect("user is authenticated");
 
+    let mut flows = vec![AuthFlow::new(vec![AuthType::Password])];
+    if services().globals.config.email_verification.is_some() {
+        flows.push(AuthFlow::new(vec![AuthType::EmailIdentity]));
+    }
+
     let mut uiaainfo = UiaaInfo {
-        flows: vec![AuthFlow {
-            stages: vec![AuthType::Password],
-        }],
+        flows,
         completed: Vec::new(),
         params: Default::default(),
         session: None,
@@ -465,12 +499,176 @@ pub async fn deactivate_route(
 /// Get a list of third party identifiers associated with this account.
 ///
 /// - Currently always returns empty list
-pub async fn third_party_route(
+pub async fn get_3pids_route(
     body: Ruma<get_3pids::v3::Request>,
 ) -> Result<get_3pids::v3::Response> {
-    let _sender_user = body.sender_user.as_ref().expect("user is authenticated");
+    let sender_user = body.sender_user.as_ref().expect("user is authenticated");
+    let threepids = services().threepid.get_threepids(sender_user)?;
 
-    Ok(get_3pids::v3::Response::new(Vec::new()))
+    threepids
+        .collect::<Result<_>>()
+        .map(get_3pids::v3::Response::new)
+}
+
+pub async fn add_3pid_route(body: Ruma<add_3pid::v3::Request>) -> Result<add_3pid::v3::Response> {
+    if services()
+        .threepid
+        .find_validated_token(&body.client_secret, &body.sid)?
+        .and_then(|t| {
+            services()
+                .threepid
+                .user_from_threepid(t.medium, &t.address)
+                .transpose()
+        })
+        .transpose()?
+        .is_some()
+    {
+        Err(Error::BadRequest(
+            ErrorKind::ThreepidInUse,
+            "Email is already in use.",
+        ))
+    } else {
+        let sender_user = body.sender_user.as_ref().expect("user is authenticated");
+        let sender_device = body.sender_device.as_ref().expect("user is authenticated");
+
+        let mut uiaainfo = UiaaInfo {
+            flows: vec![AuthFlow {
+                stages: vec![AuthType::Password],
+            }],
+            completed: Vec::new(),
+            params: Default::default(),
+            session: None,
+            auth_error: None,
+        };
+
+        if let Some(auth) = &body.auth {
+            let (worked, uiaainfo) =
+                services()
+                    .uiaa
+                    .try_auth(sender_user, sender_device, auth, &uiaainfo)?;
+            if !worked {
+                return Err(Error::Uiaa(uiaainfo));
+            }
+        // Success!
+        } else if let Some(json) = body.json_body {
+            uiaainfo.session = Some(utils::random_string(SESSION_ID_LENGTH));
+            services()
+                .uiaa
+                .create(sender_user, sender_device, &uiaainfo, &json)?;
+            return Err(Error::Uiaa(uiaainfo));
+        } else {
+            return Err(Error::BadRequest(ErrorKind::NotJson, "Not json."));
+        }
+
+        if let Some(threepid) = services()
+            .threepid
+            .find_validated_token(&body.client_secret, &body.sid)?
+        {
+            services()
+                .threepid
+                .add_threepid(sender_user, &threepid)
+                .map(|_| add_3pid::v3::Response::new())
+        } else {
+            Err(Error::BadRequest(
+                ErrorKind::ThreepidAuthFailed,
+                "No valid token has been submitted yet.",
+            ))
+        }
+    }
+}
+
+pub async fn delete_3pid_route(
+    body: Ruma<delete_3pid::v3::Request>,
+) -> Result<delete_3pid::v3::Response> {
+    let sender_user = body.sender_user.as_ref().expect("user is authenticated");
+
+    let Some(true) = services()
+        .threepid
+        .user_from_threepid(body.medium.clone(), &body.address)?
+        .as_ref()
+        .map(|other| other == sender_user)
+    else {
+        return Err(Error::BadRequest(
+            ErrorKind::ThreepidNotFound,
+            "Third-party identifier does not belong to this user.",
+        ));
+    };
+
+    services()
+        .threepid
+        .remove_threepid(sender_user, body.medium.clone(), &body.address)
+        .map(|_| delete_3pid::v3::Response {
+            id_server_unbind_result: ThirdPartyIdRemovalStatus::NoSupport,
+        })
+}
+
+async fn request_3pid_token_helper(
+    TokenRequest {
+        client_secret,
+        medium,
+        address,
+        send_attempt,
+    }: TokenRequest,
+    path: &str,
+) -> Result<(OwnedSessionId, Option<String>)> {
+    let (session_id, token, send_verification) =
+        services()
+            .threepid
+            .request_token(&client_secret, send_attempt, medium, address)?;
+    let access_token = threepid::MAGIC_ACCESS_TOKEN.to_owned();
+
+    let mut submit_url: Url = services()
+        .globals
+        .well_known_client()
+        .parse()
+        .map_err(|_| Error::bad_config("Invalid well_known_client in configuration."))?;
+    submit_url.set_path(path);
+    submit_url.set_query(Some(&format!(
+        "sid={session_id}&token={token}&client_secret={client_secret}&access_token={access_token}"
+    )));
+
+    if send_verification {
+        let smtp = services()
+            .globals
+            .config
+            .email_verification
+            .as_ref()
+            .unwrap();
+
+        // let config = ClientConfig::builder()
+        //     .with_root_certificates(RootCertStore::empty())
+        //     .with_no_client_auth();
+        // let connector = TlsConnector::from(Arc::new(config));
+
+        let stream = TcpStream::connect(SocketAddr::from_str(&smtp.address).unwrap())
+            .await
+            .unwrap();
+        // let stream = connector
+        //     .connect(smtp.address.ip().to_string(), stream)
+        //     .await
+        //     .unwrap();
+
+        let client = SmtpClient::new().smtp_utf8(true);
+        let mut transport = SmtpTransport::new(client, BufStream::new(stream))
+            .await
+            .unwrap();
+
+        let email = SendableEmail::new(
+            Envelope::new(
+                Some("user@localhost".parse().unwrap()),
+                vec!["root@localhost".parse().unwrap()],
+            )
+            .unwrap(),
+            format!(
+                "Subject: {}\r\nContent-Type: text/plain\r\n\r\n{}",
+                "Matrix verification code",
+                format!("Click here: {submit_url}",)
+            ),
+        );
+        transport.send(email).await.unwrap();
+    }
+
+    Ok((session_id.parse().expect(""), None))
 }
 
 /// # `POST /_matrix/client/v3/account/3pid/email/requestToken`
@@ -478,13 +676,142 @@ pub async fn third_party_route(
 /// "This API should be used to request validation tokens when adding an email address to an account"
 ///
 /// - 403 signals that The homeserver does not allow the third party identifier as a contact option.
+pub async fn request_registration_token_via_email_route(
+    body: Ruma<request_registration_token_via_email::v3::Request>,
+) -> Result<request_registration_token_via_email::v3::Response> {
+    if services()
+        .threepid
+        .user_from_threepid(Medium::Email, &body.email)?
+        .is_some()
+    {
+        Err(Error::BadRequest(
+            ErrorKind::ThreepidInUse,
+            "Email is already in use.",
+        ))
+    } else {
+        let (sid, submit_url) = request_3pid_token_helper(
+            body.body.into(),
+            "_matrix/client/unstable/register/email/submitToken",
+        )
+        .await?;
+        Ok(request_registration_token_via_email::v3::Response { sid, submit_url })
+    }
+}
+
 pub async fn request_3pid_management_token_via_email_route(
-    _body: Ruma<request_3pid_management_token_via_email::v3::Request>,
+    body: Ruma<request_3pid_management_token_via_email::v3::Request>,
 ) -> Result<request_3pid_management_token_via_email::v3::Response> {
-    Err(Error::BadRequest(
-        ErrorKind::ThreepidDenied,
-        "Third party identifiers are currently unsupported by this server implementation",
-    ))
+    if services()
+        .threepid
+        .user_from_threepid(Medium::Email, &body.email)?
+        .is_some()
+    {
+        Err(Error::BadRequest(
+            ErrorKind::ThreepidInUse,
+            "Email is already in use.",
+        ))
+    } else {
+        let (sid, submit_url) = request_3pid_token_helper(
+            body.body.into(),
+            "_matrix/client/unstable/3pid/email/submitToken",
+        )
+        .await?;
+        Ok(request_3pid_management_token_via_email::v3::Response { sid, submit_url })
+    }
+}
+
+pub async fn request_password_change_token_via_email_route(
+    body: Ruma<request_password_change_token_via_email::v3::Request>,
+) -> Result<request_password_change_token_via_email::v3::Response> {
+    let (sid, submit_url) = request_3pid_token_helper(
+        body.body.into(),
+        "_matrix/client/unstable/password/email/submitToken",
+    )
+    .await?;
+    Ok(request_password_change_token_via_email::v3::Response { sid, submit_url })
+}
+
+pub async fn submit_registration_token_via_email_route(
+    body: Ruma<validate_email_by_end_user::v2::Request>,
+) -> Result<RumaResponse<validate_email_by_end_user::v2::Response>> {
+    if services()
+        .threepid
+        .find_validated_token(&body.client_secret, &body.sid)?
+        .and_then(|t| {
+            services()
+                .threepid
+                .user_from_threepid(t.medium, &t.address)
+                .transpose()
+        })
+        .transpose()?
+        .is_some()
+    {
+        Err(Error::BadRequest(
+            ErrorKind::ThreepidInUse,
+            "Email is already in use.",
+        ))
+    } else if services()
+        .threepid
+        .validate_token(&body.client_secret, &body.sid, &body.token)?
+        .is_some()
+    {
+        Ok(validate_email_by_end_user::v2::Response::new()).map(RumaResponse)
+    } else {
+        Err(Error::BadRequest(
+            ErrorKind::ThreepidAuthFailed,
+            "Invalid token.",
+        ))
+    }
+}
+
+pub async fn submit_3pid_management_token_via_email_route(
+    body: Ruma<validate_email_by_end_user::v2::Request>,
+) -> Result<RumaResponse<validate_email_by_end_user::v2::Response>> {
+    if services()
+        .threepid
+        .find_validated_token(&body.client_secret, &body.sid)?
+        .and_then(|t| {
+            services()
+                .threepid
+                .user_from_threepid(t.medium, &t.address)
+                .transpose()
+        })
+        .transpose()?
+        .is_some()
+    {
+        Err(Error::BadRequest(
+            ErrorKind::ThreepidInUse,
+            "Email is already in use.",
+        ))
+    } else if services()
+        .threepid
+        .validate_token(&body.client_secret, &body.sid, &body.token)?
+        .is_some()
+    {
+        Ok(validate_email_by_end_user::v2::Response::new()).map(RumaResponse)
+    } else {
+        Err(Error::BadRequest(
+            ErrorKind::ThreepidAuthFailed,
+            "Invalid token.",
+        ))
+    }
+}
+
+pub async fn submit_password_change_token_via_email_route(
+    body: Ruma<validate_email_by_end_user::v2::Request>,
+) -> Result<RumaResponse<validate_email_by_end_user::v2::Response>> {
+    if services()
+        .threepid
+        .validate_token(&body.client_secret, &body.sid, &body.token)?
+        .is_some()
+    {
+        Ok(validate_email_by_end_user::v2::Response::new()).map(RumaResponse)
+    } else {
+        Err(Error::BadRequest(
+            ErrorKind::ThreepidAuthFailed,
+            "Invalid token.",
+        ))
+    }
 }
 
 /// # `POST /_matrix/client/v3/account/3pid/msisdn/requestToken`
@@ -492,11 +819,89 @@ pub async fn request_3pid_management_token_via_email_route(
 /// "This API should be used to request validation tokens when adding an phone number to an account"
 ///
 /// - 403 signals that The homeserver does not allow the third party identifier as a contact option.
+pub async fn request_registration_token_via_msisdn_route(
+    _: Ruma<request_registration_token_via_msisdn::v3::Request>,
+) -> Result<request_registration_token_via_msisdn::v3::Response> {
+    Err(Error::BadRequest(
+        ErrorKind::ThreepidDenied,
+        "Third party MSISDNs are currently unsupported by this server implementation",
+    ))
+}
+
 pub async fn request_3pid_management_token_via_msisdn_route(
-    _body: Ruma<request_3pid_management_token_via_msisdn::v3::Request>,
+    _: Ruma<request_3pid_management_token_via_msisdn::v3::Request>,
 ) -> Result<request_3pid_management_token_via_msisdn::v3::Response> {
     Err(Error::BadRequest(
         ErrorKind::ThreepidDenied,
-        "Third party identifiers are currently unsupported by this server implementation",
+        "Third party MSISDNs are currently unsupported by this server implementation",
     ))
+}
+pub async fn request_password_change_token_via_msisdn_route(
+    _: Ruma<request_password_change_token_via_msisdn::v3::Request>,
+) -> Result<request_password_change_token_via_msisdn::v3::Response> {
+    Err(Error::BadRequest(
+        ErrorKind::ThreepidDenied,
+        "Third party MSISDNs are currently unsupported by this server implementation",
+    ))
+}
+
+pub struct TokenRequest {
+    client_secret: OwnedClientSecret,
+    medium: Medium,
+    address: String,
+    send_attempt: UInt,
+}
+
+impl From<request_registration_token_via_email::v3::Request> for TokenRequest {
+    fn from(
+        request_registration_token_via_email::v3::Request {
+            client_secret,
+            email: address,
+            send_attempt,
+            ..
+        }: request_registration_token_via_email::v3::Request,
+    ) -> Self {
+        Self {
+            client_secret,
+            medium: Medium::Email,
+            address,
+            send_attempt,
+        }
+    }
+}
+
+impl From<request_3pid_management_token_via_email::v3::Request> for TokenRequest {
+    fn from(
+        request_3pid_management_token_via_email::v3::Request {
+            client_secret,
+            email: address,
+            send_attempt,
+            ..
+        }: request_3pid_management_token_via_email::v3::Request,
+    ) -> Self {
+        Self {
+            client_secret,
+            medium: Medium::Email,
+            address,
+            send_attempt,
+        }
+    }
+}
+
+impl From<request_password_change_token_via_email::v3::Request> for TokenRequest {
+    fn from(
+        request_password_change_token_via_email::v3::Request {
+            client_secret,
+            email: address,
+            send_attempt,
+            ..
+        }: request_password_change_token_via_email::v3::Request,
+    ) -> Self {
+        Self {
+            client_secret,
+            medium: Medium::Email,
+            address,
+            send_attempt,
+        }
+    }
 }

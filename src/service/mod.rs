@@ -19,6 +19,7 @@ pub mod pdu;
 pub mod pusher;
 pub mod rooms;
 pub mod sending;
+pub mod threepid;
 pub mod transaction_ids;
 pub mod uiaa;
 pub mod users;
@@ -36,6 +37,7 @@ pub struct Services {
     pub key_backups: key_backups::Service,
     pub media: media::Service,
     pub sending: Arc<sending::Service>,
+    pub threepid: threepid::Service,
 }
 
 impl Services {
@@ -51,6 +53,7 @@ impl Services {
             + key_backups::Data
             + media::Data
             + sending::Data
+            + threepid::Data
             + 'static,
     >(
         db: &'static D,
@@ -110,6 +113,7 @@ impl Services {
                 user: rooms::user::Service { db },
             },
             transaction_ids: transaction_ids::Service { db },
+            threepid: threepid::Service { db },
             uiaa: uiaa::Service { db },
             users: users::Service {
                 db,

@@ -46,9 +46,13 @@ pub struct Config {
     pub max_fetch_prev_events: u16,
     #[serde(default = "false_fn")]
     pub allow_registration: bool,
+    #[serde(default)]
+    pub email_verification: Option<SmtpConfig>,
     pub registration_token: Option<String>,
     #[serde(default = "default_openid_token_ttl")]
     pub openid_token_ttl: u64,
+    #[serde(default = "default_threepid_token_ttl")]
+    pub threepid_token_ttl: u64,
     #[serde(default = "true_fn")]
     pub allow_encryption: bool,
     #[serde(default = "false_fn")]
@@ -99,6 +103,11 @@ pub struct TlsConfig {
 pub struct WellKnownConfig {
     pub client: Option<Url>,
     pub server: Option<OwnedServerName>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SmtpConfig {
+    pub address: String,
 }
 
 const DEPRECATED_KEYS: &[&str] = &["cache_capacity"];
@@ -306,6 +315,10 @@ fn default_turn_ttl() -> u64 {
 
 fn default_openid_token_ttl() -> u64 {
     60 * 60
+}
+
+fn default_threepid_token_ttl() -> u64 {
+    60 * 15
 }
 
 // I know, it's a great name
