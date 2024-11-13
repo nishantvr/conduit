@@ -175,6 +175,9 @@ version = "0.25"
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.28", features = ["resource"] }
 
+[dev-dependencies]
+tempfile = "3.2"
+
 [features]
 default = ["backend_rocksdb", "backend_sqlite", "conduit_bin", "systemd"]
 #backend_sled = ["sled"]

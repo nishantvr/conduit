@@ -27,6 +27,20 @@ impl DatabaseEngine for Engine {
     fn flush(self: &Arc<Self>) -> Result<()> {
         Ok(()) // noop
     }
+
+    fn export(&self, exporter: &mut Box<dyn KvExport>) -> Result<()> {
+        // Sled do not support snapshots
+        let indexes = self.0.tree_names();
+        for index in &indexes {
+            exporter.start_index(index)?;
+            let tree = Arc::new(SledEngineTree(self.0.open_tree(name)?));
+            for (key, value) in tree.iter() {
+                exporter.key_value(&key, &value)?;
+            }
+            exporter.end_index(&index)?;
+        }
+        Ok(())
+    }
 }
 
 impl Tree for SledEngineTree {

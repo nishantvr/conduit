@@ -1,4 +1,4 @@
-use super::{super::Config, watchers::Watchers, KeyValueDatabaseEngine, KvTree};
+use super::{super::Config, watchers::Watchers, KeyValueDatabaseEngine, KvExport, KvTree};
 use crate::{utils, Result};
 use std::{
     future::Future,
@@ -11,11 +11,12 @@ pub struct Engine {
     max_open_files: i32,
     cache: rocksdb::Cache,
     old_cfs: Vec<String>,
+    database_path: String,
 }
 
-pub struct RocksDbEngineTree<'a> {
+pub struct RocksDbEngineTree {
     db: Arc<Engine>,
-    name: &'a str,
+    name: String,
     watchers: Watchers,
     write_lock: RwLock<()>,
 }
@@ -85,10 +86,11 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
             max_open_files: config.rocksdb_max_open_files,
             cache: rocksdb_cache,
             old_cfs: cfs,
+            database_path: config.database_path.clone(),
         }))
     }
 
-    fn open_tree(&self, name: &'static str) -> Result<Arc<dyn KvTree>> {
+    fn open_tree(&self, name: &str) -> Result<Arc<dyn KvTree>> {
         if !self.old_cfs.contains(&name.to_owned()) {
             // Create if it didn't exist
             let _ = self
@@ -97,7 +99,7 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
         }
 
         Ok(Arc::new(RocksDbEngineTree {
-            name,
+            name: name.to_owned(),
             db: Arc::clone(self),
             watchers: Watchers::default(),
             write_lock: RwLock::new(()),
@@ -126,15 +128,39 @@ impl KeyValueDatabaseEngine for Arc<Engine> {
             self.cache.get_pinned_usage() as f64 / 1024.0 / 1024.0,
         ))
     }
+
+    fn export(&self, exporter: &mut dyn KvExport) -> Result<()> {
+        let snapshot = self.rocks.snapshot();
+        let column_familes = rocksdb::DBWithThreadMode::<rocksdb::MultiThreaded>::list_cf(
+            &rocksdb::Options::default(),
+            &self.database_path,
+        )
+        .unwrap();
+        for column_family in column_familes {
+            if let Some(handle) = self.rocks.cf_handle(&column_family) {
+                exporter.start_tree(&column_family)?;
+                let data = snapshot.iterator_cf(&handle, rocksdb::IteratorMode::Start);
+                for ele in data {
+                    if let Ok((key, value)) = ele {
+                        exporter.key_value(&key, &value)?;
+                    }
+                }
+                exporter.end_tree(&column_family)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn clear_caches(&self) {}
 }
 
-impl RocksDbEngineTree<'_> {
+impl RocksDbEngineTree {
     fn cf(&self) -> Arc<rocksdb::BoundColumnFamily<'_>> {
-        self.db.rocks.cf_handle(self.name).unwrap()
+        self.db.rocks.cf_handle(&self.name).unwrap()
     }
 }
 
-impl KvTree for RocksDbEngineTree<'_> {
+impl KvTree for RocksDbEngineTree {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
         let readoptions = rocksdb::ReadOptions::default();
 

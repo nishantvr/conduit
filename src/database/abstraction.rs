@@ -26,11 +26,16 @@ pub mod persy;
 ))]
 pub mod watchers;
 
+pub mod json_stream_export;
+
+#[cfg(test)]
+mod tests;
+
 pub trait KeyValueDatabaseEngine: Send + Sync {
     fn open(config: &Config) -> Result<Self>
     where
         Self: Sized;
-    fn open_tree(&self, name: &'static str) -> Result<Arc<dyn KvTree>>;
+    fn open_tree(&self, name: &str) -> Result<Arc<dyn KvTree>>;
     fn flush(&self) -> Result<()>;
     fn cleanup(&self) -> Result<()> {
         Ok(())
@@ -38,6 +43,15 @@ pub trait KeyValueDatabaseEngine: Send + Sync {
     fn memory_usage(&self) -> Result<String> {
         Ok("Current database engine does not support memory usage reporting.".to_owned())
     }
+    fn clear_caches(&self) {}
+
+    fn export(&self, exporter: &mut dyn KvExport) -> Result<()>;
+}
+
+pub trait KvExport {
+    fn start_tree(&mut self, name: &str) -> Result<()>;
+    fn key_value(&mut self, key: &[u8], value: &[u8]) -> Result<()>;
+    fn end_tree(&mut self, name: &str) -> Result<()>;
 }
 
 pub trait KvTree: Send + Sync {

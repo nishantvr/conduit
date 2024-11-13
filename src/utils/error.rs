@@ -164,7 +164,7 @@ impl Error {
             #[cfg(feature = "persy")]
             Self::PersyError { .. } => db_error,
             #[cfg(feature = "heed")]
-            Self::HeedError => db_error,
+            Self::HeedError { .. } => db_error,
             #[cfg(feature = "rocksdb")]
             Self::RocksDbError { .. } => db_error,
             Self::IoError { .. } => db_error,
