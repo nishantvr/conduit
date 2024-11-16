@@ -1,11 +1,12 @@
 mod data;
 pub use data::{Data, SigningKeys};
+
 use ruma::{
     serde::Base64, MilliSecondsSinceUnixEpoch, OwnedDeviceId, OwnedEventId, OwnedRoomAliasId,
-    OwnedRoomId, OwnedServerName, OwnedUserId, RoomAliasId,
+    OwnedRoomId, OwnedRoomOrAliasId, OwnedServerName, OwnedUserId, RoomAliasId,
 };
 
-use crate::api::server_server::DestinationResponse;
+use crate::api::{client_server::get_alias_helper, server_server::DestinationResponse};
 
 use crate::{services, Config, Error, Result};
 use futures_util::FutureExt;
@@ -17,7 +18,7 @@ use ruma::{
     DeviceId, RoomVersionId, ServerName, UserId,
 };
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     error::Error as StdError,
     fs,
     future::{self, Future},
@@ -33,7 +34,7 @@ use std::{
 };
 use tokio::sync::{broadcast, watch::Receiver, Mutex, RwLock, Semaphore};
 use tower_service::Service as TowerService;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use base64::{engine::general_purpose, Engine as _};
 
@@ -503,6 +504,33 @@ impl Service {
 
     pub fn well_known_client(&self) -> String {
         self.config.well_known_client()
+    }
+
+    pub async fn default_rooms(&self) -> Result<BTreeSet<OwnedRoomId>> {
+        let server_name = &self.config.server_name;
+
+        let f = |s| async move {
+            match OwnedRoomOrAliasId::from_str(s).map(OwnedRoomId::try_from) {
+                Ok(Ok(room_id)) => room_id
+                    .server_name()
+                    .ok_or_else(|| Error::bad_config("Invalid room ID due to missing server name."))
+                    .map(|_| room_id.clone()),
+                result => get_alias_helper(result.map(Result::unwrap_err).or_else(|_| {
+                    format!("#{s}:{server_name}")
+                        .parse()
+                        .map_err(|_| Error::bad_config("Invalid opaque identifier."))
+                })?)
+                .await
+                .map(|response| response.room_id),
+            }
+        };
+
+        let rooms = self.config.default_rooms.rooms.iter().map(String::as_str);
+
+        futures_util::future::try_join_all(rooms.map(f))
+            .await
+            .map(Vec::into_iter)
+            .map(BTreeSet::from_iter)
     }
 
     pub fn shutdown(&self) {

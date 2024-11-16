@@ -61,6 +61,8 @@ pub struct Config {
     pub default_room_version: RoomVersionId,
     #[serde(default)]
     pub well_known: WellKnownConfig,
+    #[serde(default)]
+    pub default_rooms: DefaultRoomsConfig,
     #[serde(default = "false_fn")]
     pub allow_jaeger: bool,
     #[serde(default = "false_fn")]
@@ -99,6 +101,13 @@ pub struct TlsConfig {
 pub struct WellKnownConfig {
     pub client: Option<Url>,
     pub server: Option<OwnedServerName>,
+}
+
+#[derive(Clone, Debug, Deserialize, Default)]
+pub struct DefaultRoomsConfig {
+    #[serde(default = "Vec::new")]
+    pub rooms: Vec<String>,
+    pub join_reason: Option<String>,
 }
 
 const DEPRECATED_KEYS: &[&str] = &["cache_capacity"];

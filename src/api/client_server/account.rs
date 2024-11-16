@@ -1,5 +1,8 @@
 use super::{DEVICE_ID_LENGTH, SESSION_ID_LENGTH, TOKEN_LENGTH};
-use crate::{api::client_server, services, utils, Error, Result, Ruma};
+use crate::{
+    api::client_server::{self, membership::join_room_by_id_helper},
+    services, utils, Error, Result, Ruma,
+};
 use ruma::{
     api::client::{
         account::{
@@ -285,6 +288,26 @@ pub async fn register_route(body: Ruma<register::v3::Request>) -> Result<registe
                     .await?;
 
                 warn!("Granting {} admin privileges as the first user", user_id);
+            }
+        }
+
+        let default_rooms = services().globals.default_rooms().await?;
+        let servers: Vec<_> = default_rooms
+            .iter()
+            .filter_map(|r| r.server_name().map(ToOwned::to_owned))
+            .collect();
+
+        for room_id in &default_rooms {
+            if let Err(e) = join_room_by_id_helper(
+                Some(&user_id),
+                room_id,
+                services().globals.config.default_rooms.join_reason.clone(),
+                &servers,
+                None,
+            )
+            .await
+            {
+                warn!("Failed to join default room: {}", e);
             }
         }
     }

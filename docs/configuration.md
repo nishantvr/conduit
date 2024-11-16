@@ -45,6 +45,8 @@ The `global` section contains the following fields:
 | `allow_federation` | `boolean` | Allow federation with other servers | `true` |
 | `allow_room_creation` | `boolean` | Allow users to create rooms | `true` |
 | `allow_unstable_room_versions` | `boolean` | Allow users to create and join rooms with unstable versions | `true` |
+| `default_rooms` | `array` | The list of rooms that will be joined by default on registration | [] |
+| `default_rooms_join_reason` | `string` | The reason for joining the rooms | "Hello from Conduit!" |
 | `default_room_version` | `string` | The default room version (`"6"`-`"10"`)| `"10"` |
 | `allow_jaeger` | `boolean` | Allow Jaeger tracing | `false` |
 | `tracing_flame` | `boolean` | Enable flame tracing | `false` |
@@ -110,4 +112,15 @@ exclude = ["*.clearnet.onion"]
 ```toml
 [global]
 {{#include ../conduit-example.toml:22:}}
+```
+
+
+### Default rooms
+This list should contain either room identifiers or aliases.
+Opaque identifiers will be interpreted as incomplete, local aliases.
+
+#### Example
+In this example, the opaque identifier and alias are the same:
+```toml
+default_rooms = ["home", "#home:conduit.rs"]
 ```
