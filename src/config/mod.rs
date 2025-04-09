@@ -13,6 +13,7 @@ mod proxy;
 
 use self::proxy::ProxyConfig;
 
+// Make sure to update docs/configuration.md accordingly.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
     #[serde(default = "default_address")]
