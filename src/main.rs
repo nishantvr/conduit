@@ -450,6 +450,9 @@ fn routes(config: &Config) -> Router {
             "/_matrix/client/unstable/org.matrix.msc2964/token",
 			post(client_server::token)
         )
+		.route("/_matrix/client/unstable/org.matrix.msc2964/device/register",
+			post(client_server::register_client)
+        )
         .route(
             "/_matrix/client/r0/rooms/:room_id/initialSync",
             get(initial_sync),
