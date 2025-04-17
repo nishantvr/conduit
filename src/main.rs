@@ -427,6 +427,14 @@ fn routes(config: &Config) -> Router {
         .ruma_route(client_server::get_hierarchy_route)
         .ruma_route(client_server::well_known_client)
         .route(
+            "/_matrix/client/unstable/org.matrix.msc2965/auth_metadata",
+            get(client_server::get_auth_metadata),
+        )
+        .route(
+            "/_matrix/client/auth_metadata",
+            get(client_server::get_auth_metadata),
+        )
+        .route(
             "/_matrix/client/r0/rooms/:room_id/initialSync",
             get(initial_sync),
         )

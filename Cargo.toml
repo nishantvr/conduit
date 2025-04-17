@@ -161,6 +161,7 @@ features = [
   "ring-compat",
   "state-res",
   "unstable-msc2448",
+  "unstable-msc2965",
   "unstable-msc3575",
 ]
 git = "https://github.com/ruma/ruma.git"

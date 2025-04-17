@@ -13,6 +13,7 @@ mod media;
 mod membership;
 mod message;
 mod openid;
+mod oidc;
 mod presence;
 mod profile;
 mod push;
@@ -73,6 +74,7 @@ pub use unversioned::*;
 pub use user_directory::*;
 pub use voip::*;
 pub use well_known::*;
+pub use oidc::*;
 
 pub const DEVICE_ID_LENGTH: usize = 10;
 pub const TOKEN_LENGTH: usize = 32;
