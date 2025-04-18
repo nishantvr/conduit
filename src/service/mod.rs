@@ -15,6 +15,7 @@ pub mod appservice;
 pub mod globals;
 pub mod key_backups;
 pub mod media;
+pub mod oidc;
 pub mod pdu;
 pub mod pusher;
 pub mod rooms;
@@ -36,6 +37,7 @@ pub struct Services {
     pub key_backups: key_backups::Service,
     pub media: media::Service,
     pub sending: Arc<sending::Service>,
+    pub oidc: Arc<oidc::Service>,
 }
 
 impl Services {
@@ -123,6 +125,7 @@ impl Services {
             sending: sending::Service::build(db, &config),
 
             globals: globals::Service::load(db, config)?,
+            oidc: Arc::new(oidc::Service::preconfigured()),
         })
     }
     async fn memory_usage(&self) -> String {

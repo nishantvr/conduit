@@ -34,6 +34,7 @@ axum = { version = "0.7", default-features = false, features = [
   "http2",
   "json",
   "matched-path",
+  "query",
 ], optional = true }
 axum-extra = { version = "0.9", features = ["typed-header"] }
 axum-server = { version = "0.6", features = ["tls-rustls"] }
@@ -142,6 +143,11 @@ tikv-jemallocator = { version = "0.5.0", features = [
 
 sd-notify = { version = "0.4.1", optional = true }
 
+# Oidc authentication utilities.
+oxide-auth = { version = "0.6.1" }
+oxide-auth-axum = { version = "0.5.0" }
+percent-encoding = { version = "2.3.1" }
+
 # Used for matrix spec type definitions and helpers
 [dependencies.ruma]
 features = [
@@ -161,6 +167,7 @@ features = [
   "ring-compat",
   "state-res",
   "unstable-msc2448",
+  "unstable-msc2965",
   "unstable-msc3575",
 ]
 git = "https://github.com/ruma/ruma.git"

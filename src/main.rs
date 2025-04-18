@@ -5,7 +5,7 @@ use axum::{
     extract::{DefaultBodyLimit, FromRequestParts, MatchedPath},
     middleware::map_response,
     response::{IntoResponse, Response},
-    routing::{any, get, on, MethodFilter},
+    routing::{any, get, on, post, MethodFilter},
     Router,
 };
 use axum_server::{bind, bind_rustls, tls_rustls::RustlsConfig, Handle as ServerHandle};
@@ -426,6 +426,33 @@ fn routes(config: &Config) -> Router {
         .ruma_route(client_server::get_relating_events_route)
         .ruma_route(client_server::get_hierarchy_route)
         .ruma_route(client_server::well_known_client)
+        .route(
+            "/_matrix/client/unstable/org.matrix.msc2965/auth_metadata",
+            get(client_server::get_auth_metadata),
+        )
+        .route(
+            "/_matrix/client/auth_metadata",
+            get(client_server::get_auth_metadata),
+        )
+		.route(
+            "/_matrix/client/unstable/org.matrix.msc2964/authorize",
+			get(client_server::authorize)
+        )
+		.route(
+            "/_matrix/client/unstable/org.matrix.msc2964/authorize",
+			post(client_server::authorize_consent)
+        )
+		.route(
+            "/_matrix/client/unstable/org.matrix.msc2964/login",
+			post(client_server::oidc_login)
+        )
+		.route(
+            "/_matrix/client/unstable/org.matrix.msc2964/token",
+			post(client_server::token)
+        )
+		.route("/_matrix/client/unstable/org.matrix.msc2964/device/register",
+			post(client_server::register_client)
+        )
         .route(
             "/_matrix/client/r0/rooms/:room_id/initialSync",
             get(initial_sync),

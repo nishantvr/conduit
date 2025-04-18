@@ -67,6 +67,8 @@ pub struct Config {
     pub tracing_flame: bool,
     #[serde(default)]
     pub proxy: ProxyConfig,
+    #[serde(default)]
+    pub authentication: AuthenticationConfig,
     pub jwt_secret: Option<String>,
     #[serde(default = "default_trusted_servers")]
     pub trusted_servers: Vec<OwnedServerName>,
@@ -113,6 +115,14 @@ pub enum TurnAuth {
 pub struct WellKnownConfig {
     pub client: Option<Url>,
     pub server: Option<OwnedServerName>,
+}
+
+#[derive(Clone, Debug, Deserialize, Default)]
+pub struct AuthenticationConfig {
+    #[serde(default = "false_fn")]
+    pub enable_oidc_login: bool,
+    #[serde(default = "false_fn")]
+    pub enable_oidc_account_management: bool,
 }
 
 const DEPRECATED_KEYS: &[&str] = &[
@@ -260,6 +270,20 @@ impl fmt::Display for Config {
             }),
             ("Well-known server name", well_known_server.as_str()),
             ("Well-known client URL", &self.well_known_client()),
+            ("OIDC authentication",
+                if self.authentication.enable_oidc_login {
+                    "enabled"
+                } else {
+                    "disabled"
+                }
+            ),
+            ("OIDC account management enabled",
+                if self.authentication.enable_oidc_account_management {
+                    "enabled"
+                } else {
+                    "disabled"
+                }
+            ),
         ];
 
         let mut msg: String = "Active config values:\n\n".to_owned();
