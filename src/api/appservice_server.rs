@@ -1,4 +1,4 @@
-use crate::{services, utils, Error, Result, SUPPORTED_VERSIONS};
+use crate::{services, Error, Result, SUPPORTED_VERSIONS};
 use bytes::BytesMut;
 use ruma::api::{appservice::Registration, IncomingResponse, OutgoingRequest, SendAccessToken};
 use std::{fmt::Debug, mem, time::Duration};
@@ -92,7 +92,7 @@ where
             destination,
             status,
             url,
-            utils::string_from_bytes(&body)
+            str::from_utf8(&body)
         );
     }
 

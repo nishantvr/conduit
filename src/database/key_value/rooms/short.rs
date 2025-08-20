@@ -122,7 +122,7 @@ impl service::rooms::short::Data for KeyValueDatabase {
             .get(&shorteventid.to_be_bytes())?
             .ok_or_else(|| Error::bad_database("Shorteventid does not exist"))?;
 
-        let event_id = EventId::parse_arc(utils::string_from_bytes(&bytes).map_err(|_| {
+        let event_id = EventId::parse_arc(str::from_utf8(&bytes).map_err(|_| {
             Error::bad_database("EventID in shorteventid_eventid is invalid unicode.")
         })?)
         .map_err(|_| Error::bad_database("EventId in shorteventid_eventid is invalid."))?;
@@ -156,10 +156,9 @@ impl service::rooms::short::Data for KeyValueDatabase {
             .next()
             .ok_or_else(|| Error::bad_database("Invalid statekey in shortstatekey_statekey."))?;
 
-        let event_type =
-            StateEventType::from(utils::string_from_bytes(eventtype_bytes).map_err(|_| {
-                Error::bad_database("Event type in shortstatekey_statekey is invalid unicode.")
-            })?);
+        let event_type = StateEventType::from(str::from_utf8(eventtype_bytes).map_err(|_| {
+            Error::bad_database("Event type in shortstatekey_statekey is invalid unicode.")
+        })?);
 
         let state_key = utils::string_from_bytes(statekey_bytes).map_err(|_| {
             Error::bad_database("Statekey in shortstatekey_statekey is invalid unicode.")

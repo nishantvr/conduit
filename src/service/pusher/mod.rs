@@ -103,7 +103,7 @@ impl Service {
                         destination,
                         status,
                         url,
-                        crate::utils::string_from_bytes(&body)
+                        str::from_utf8(&body)
                     );
                 }
 

@@ -1,6 +1,6 @@
 use crate::{
     service::{pdu::PduBuilder, rooms::timeline::PduCount},
-    services, utils, Error, Result, Ruma,
+    services, Error, Result, Ruma,
 };
 use ruma::{
     api::client::{
@@ -63,7 +63,7 @@ pub async fn send_message_event_route(
             ));
         }
 
-        let event_id = utils::string_from_bytes(&response)
+        let event_id = str::from_utf8(&response)
             .map_err(|_| Error::bad_database("Invalid txnid bytes in database."))?
             .try_into()
             .map_err(|_| Error::bad_database("Invalid event id in txnid data."))?;

@@ -54,7 +54,7 @@ impl service::users::Data for KeyValueDatabase {
                 })?;
 
                 Ok(Some((
-                    UserId::parse(utils::string_from_bytes(user_bytes).map_err(|_| {
+                    UserId::parse(str::from_utf8(user_bytes).map_err(|_| {
                         Error::bad_database("User ID in token_userdeviceid is invalid unicode.")
                     })?)
                     .map_err(|_| {
@@ -72,7 +72,7 @@ impl service::users::Data for KeyValueDatabase {
     /// Returns an iterator over all users on this homeserver.
     fn iter<'a>(&'a self) -> Box<dyn Iterator<Item = Result<OwnedUserId>> + 'a> {
         Box::new(self.userid_password.iter().map(|(bytes, _)| {
-            UserId::parse(utils::string_from_bytes(&bytes).map_err(|_| {
+            UserId::parse(str::from_utf8(&bytes).map_err(|_| {
                 Error::bad_database("User ID in userid_password is invalid unicode.")
             })?)
             .map_err(|_| Error::bad_database("User ID in userid_password is invalid."))
@@ -149,7 +149,7 @@ impl service::users::Data for KeyValueDatabase {
         self.userid_avatarurl
             .get(user_id.as_bytes())?
             .map(|bytes| {
-                utils::string_from_bytes(&bytes)
+                str::from_utf8(&bytes)
                     .map_err(|_| Error::bad_database("Avatar URL in db is invalid."))
                     .map(Into::into)
             })
@@ -269,7 +269,7 @@ impl service::users::Data for KeyValueDatabase {
             self.userdeviceid_metadata
                 .scan_prefix(prefix)
                 .map(|(bytes, _)| {
-                    Ok(utils::string_from_bytes(
+                    Ok(str::from_utf8(
                         bytes.rsplit(|&b| b == 0xff).next().ok_or_else(|| {
                             Error::bad_database("UserDevice ID in db is invalid.")
                         })?,
@@ -611,7 +611,7 @@ impl service::users::Data for KeyValueDatabase {
                         }
                 })
                 .map(|(_, bytes)| {
-                    UserId::parse(utils::string_from_bytes(&bytes).map_err(|_| {
+                    UserId::parse(str::from_utf8(&bytes).map_err(|_| {
                         Error::bad_database(
                             "User ID in devicekeychangeid_userid is invalid unicode.",
                         )

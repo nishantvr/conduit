@@ -77,7 +77,7 @@ impl service::rooms::edus::read_receipt::Data for KeyValueDatabase {
                                 Error::bad_database("Invalid readreceiptid count in db.")
                             })?;
                     let user_id = UserId::parse(
-                        utils::string_from_bytes(&k[prefix.len() + size_of::<u64>() + 1..])
+                        str::from_utf8(&k[prefix.len() + size_of::<u64>() + 1..])
                             .map_err(|_| {
                                 Error::bad_database("Invalid readreceiptid userid bytes in db.")
                             })?,

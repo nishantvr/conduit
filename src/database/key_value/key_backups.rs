@@ -221,7 +221,7 @@ impl service::key_backups::Data for KeyValueDatabase {
                     })?;
 
                 let room_id = RoomId::parse(
-                    utils::string_from_bytes(parts.next().ok_or_else(|| {
+                    str::from_utf8(parts.next().ok_or_else(|| {
                         Error::bad_database("backupkeyid_backup key is invalid.")
                     })?)
                     .map_err(|_| Error::bad_database("backupkeyid_backup room_id is invalid."))?,
