@@ -189,7 +189,16 @@ pub enum Restriction {
     Federation(FederationRestriction),
 }
 
+#[cfg(feature = "doc-generators")]
+pub trait DocumentRestrictions: Sized {
+    fn variant_doc_comments() -> Vec<(Self, String)>;
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[cfg_attr(
+    feature = "doc-generators",
+    derive(conduit_macros::DocumentRestrictions)
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ClientRestriction {
     Registration,
@@ -210,6 +219,10 @@ pub enum ClientRestriction {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[cfg_attr(
+    feature = "doc-generators",
+    derive(conduit_macros::DocumentRestrictions)
+)]
 #[serde(rename_all = "snake_case")]
 pub enum FederationRestriction {
     Join,

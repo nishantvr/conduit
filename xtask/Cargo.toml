@@ -1,0 +1,12 @@
+[package]
+edition.workspace = true
+homepage.workspace = true
+name = "xtask"
+repository.workspace = true
+rust-version.workspace = true
+version = "0.11.0-alpha"
+
+[dependencies]
+
+[lints]
+workspace = true
