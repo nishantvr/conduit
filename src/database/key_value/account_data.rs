@@ -7,7 +7,7 @@ use ruma::{
     RoomId, UserId,
 };
 
-use crate::{database::KeyValueDatabase, service, services, utils, Error, Result};
+use crate::{database::KeyValueDatabase, service, services, Error, Result};
 
 impl service::account_data::Data for KeyValueDatabase {
     /// Places one event in the account data of the user and removes the previous entry.
@@ -147,9 +147,9 @@ impl KeyValueDatabase {
             .map(|(k, v)| {
                 Ok::<_, Error>((
                     RoomAccountDataEventType::from(
-                        utils::string_from_bytes(k.rsplit(|&b| b == 0xff).next().ok_or_else(
-                            || Error::bad_database("RoomUserData ID in db is invalid."),
-                        )?)
+                        str::from_utf8(k.rsplit(|&b| b == 0xff).next().ok_or_else(|| {
+                            Error::bad_database("RoomUserData ID in db is invalid.")
+                        })?)
                         .map_err(|_| Error::bad_database("RoomUserData ID in db is invalid."))?,
                     ),
                     serde_json::from_slice::<Raw<T>>(&v).map_err(|_| {

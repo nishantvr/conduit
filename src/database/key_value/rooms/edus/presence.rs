@@ -92,7 +92,7 @@ impl service::rooms::edus::presence::Data for KeyValueDatabase {
             .take_while(|(key, _)| key.starts_with(&prefix))
         {
             let user_id = UserId::parse(
-                utils::string_from_bytes(
+                str::from_utf8(
                     key.rsplit(|&b| b == 0xff)
                         .next()
                         .expect("rsplit always returns an element"),

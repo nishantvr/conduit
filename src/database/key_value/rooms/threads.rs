@@ -61,7 +61,7 @@ impl service::rooms::threads::Data for KeyValueDatabase {
                 users
                     .split(|b| *b == 0xff)
                     .map(|bytes| {
-                        UserId::parse(utils::string_from_bytes(bytes).map_err(|_| {
+                        UserId::parse(str::from_utf8(bytes).map_err(|_| {
                             Error::bad_database("Invalid UserId bytes in threadid_userids.")
                         })?)
                         .map_err(|_| Error::bad_database("Invalid UserId in threadid_userids."))

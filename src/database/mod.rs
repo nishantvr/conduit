@@ -489,7 +489,7 @@ impl KeyValueDatabase {
             if services().globals.database_version()? < 2 {
                 // We accidentally inserted hashed versions of "" into the db instead of just ""
                 for (userid, password) in db.userid_password.iter() {
-                    let password = utils::string_from_bytes(&password);
+                    let password = str::from_utf8(&password);
 
                     let empty_hashed_password = password.is_ok_and(|password| {
                         argon2::verify_encoded(&password, b"").unwrap_or(false)
@@ -575,8 +575,8 @@ impl KeyValueDatabase {
             if services().globals.database_version()? < 6 {
                 // Set room member count
                 for (roomid, _) in db.roomid_shortstatehash.iter() {
-                    let string = utils::string_from_bytes(&roomid).unwrap();
-                    let room_id = <&RoomId>::try_from(string.as_str()).unwrap();
+                    let string = str::from_utf8(&roomid).unwrap();
+                    let room_id = <&RoomId>::try_from(string).unwrap();
                     services().rooms.state_cache.update_joined_count(room_id)?;
                 }
 
@@ -681,8 +681,8 @@ impl KeyValueDatabase {
                         current_sstatehash = Some(sstatehash);
 
                         let event_id = db.shorteventid_eventid.get(&seventid).unwrap().unwrap();
-                        let string = utils::string_from_bytes(&event_id).unwrap();
-                        let event_id = <&EventId>::try_from(string.as_str()).unwrap();
+                        let string = str::from_utf8(&event_id).unwrap();
+                        let event_id = <&EventId>::try_from(string).unwrap();
                         let pdu = services()
                             .rooms
                             .timeline

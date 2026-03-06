@@ -3,7 +3,7 @@ use ruma::{
     UserId,
 };
 
-use crate::{database::KeyValueDatabase, service, services, utils, Error, Result};
+use crate::{database::KeyValueDatabase, service, services, Error, Result};
 
 impl service::rooms::alias::Data for KeyValueDatabase {
     fn set_alias(&self, alias: &RoomAliasId, room_id: &RoomId, user_id: &UserId) -> Result<()> {
@@ -41,7 +41,7 @@ impl service::rooms::alias::Data for KeyValueDatabase {
         self.alias_roomid
             .get(alias.alias().as_bytes())?
             .map(|bytes| {
-                RoomId::parse(utils::string_from_bytes(&bytes).map_err(|_| {
+                RoomId::parse(str::from_utf8(&bytes).map_err(|_| {
                     Error::bad_database("Room ID in alias_roomid is invalid unicode.")
                 })?)
                 .map_err(|_| Error::bad_database("Room ID in alias_roomid is invalid."))
@@ -57,7 +57,7 @@ impl service::rooms::alias::Data for KeyValueDatabase {
         prefix.push(0xff);
 
         Box::new(self.aliasid_alias.scan_prefix(prefix).map(|(_, bytes)| {
-            utils::string_from_bytes(&bytes)
+            str::from_utf8(&bytes)
                 .map_err(|_| Error::bad_database("Invalid alias bytes in aliasid_alias."))?
                 .try_into()
                 .map_err(|_| Error::bad_database("Invalid alias in aliasid_alias."))
@@ -68,7 +68,7 @@ impl service::rooms::alias::Data for KeyValueDatabase {
         self.alias_userid
             .get(alias.alias().as_bytes())?
             .map(|bytes| {
-                UserId::parse(utils::string_from_bytes(&bytes).map_err(|_| {
+                UserId::parse(str::from_utf8(&bytes).map_err(|_| {
                     Error::bad_database("User ID in alias_userid is invalid unicode.")
                 })?)
                 .map_err(|_| Error::bad_database("User ID in alias_roomid is invalid."))
