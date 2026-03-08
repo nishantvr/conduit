@@ -197,11 +197,14 @@ pub trait DocumentRestrictions: Sized {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(
     feature = "doc-generators",
-    derive(conduit_macros::DocumentRestrictions)
+    derive(conduit_macros::DocumentRestrictions, serde::Serialize)
 )]
 #[serde(rename_all = "snake_case")]
 pub enum ClientRestriction {
+    /// Endpoint for registering a new user account. May be called multiples times for a single
+    /// registration if there are extra steps, e.g. providing a registration token.
     Registration,
+    /// Endpoint used for logging into an existing account.
     Login,
     RegistrationTokenValidity,
 
@@ -221,7 +224,7 @@ pub enum ClientRestriction {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(
     feature = "doc-generators",
-    derive(conduit_macros::DocumentRestrictions)
+    derive(conduit_macros::DocumentRestrictions, serde::Serialize)
 )]
 #[serde(rename_all = "snake_case")]
 pub enum FederationRestriction {

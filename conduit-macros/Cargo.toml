@@ -10,6 +10,7 @@ version = "0.11.0-alpha"
 proc-macro = true
 
 [dependencies]
+# Parsing and quoting tokens
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["full"] }

@@ -7,6 +7,12 @@ rust-version.workspace = true
 version = "0.11.0-alpha"
 
 [dependencies]
+# Processing commands
+clap.workspace = true
+# Documentation generation for the configuration
+conduit-config = { workspace = true, features = ["doc-generators"] }
+serde.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

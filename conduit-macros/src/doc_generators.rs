@@ -1,16 +1,13 @@
-use std::{fmt::Display, path::Path};
-
-use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, quote};
-use syn::{Attribute, Expr, Field, Ident, ItemEnum, Lit, MetaNameValue, Variant, parse::Parse};
+use syn::{Expr, Ident, ItemEnum, Lit, MetaNameValue, Variant, parse::Parse};
 
-pub struct Restrictions {
+pub(super) struct Restrictions {
     ident: Ident,
     variants: Vec<Restriction>,
 }
 
-pub struct Restriction {
+struct Restriction {
     ident: Ident,
     doc_comments: Vec<String>,
 }
@@ -62,7 +59,7 @@ impl ToTokens for Restrictions {
         let output = quote! {
             impl DocumentRestrictions for #ident {
                 fn variant_doc_comments() -> Vec<(Self, String)> {
-                    vec![#( (#variants), )*]
+                    vec![#((#variants)),*]
                 }
             }
         };

@@ -4,6 +4,7 @@ use quote::quote;
 #[cfg(feature = "doc-generators")]
 mod doc_generators;
 
+/// Allows for the doc comments of restrictions to be accessed at runtime.
 #[cfg(feature = "doc-generators")]
 #[proc_macro_derive(DocumentRestrictions)]
 pub fn document_restrictions(item: TokenStream) -> TokenStream {

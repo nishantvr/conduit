@@ -1,0 +1,49 @@
+use std::{
+    fs::{File, create_dir_all},
+    io::Write,
+};
+
+use conduit_config::rate_limiting::{
+    ClientRestriction, DocumentRestrictions, FederationRestriction,
+};
+
+pub fn run() {
+    let mut markdown_text = String::new();
+
+    markdown_text.push_str("<!-- ANCHOR: client-restrictions -->\n");
+    for (restriction, comment) in ClientRestriction::variant_doc_comments() {
+        markdown_text.push_str(&format!(
+            "##### {}\n{}\n",
+            restriction_to_string(&restriction),
+            comment
+        ));
+    }
+    markdown_text.push_str("<!-- ANCHOR_END: client-restrictions -->\n");
+
+    markdown_text.push_str("<!-- ANCHOR: federation-restrictions -->\n");
+    for (restriction, comment) in FederationRestriction::variant_doc_comments() {
+        markdown_text.push_str(&format!(
+            "##### `{}`\n{}\n",
+            restriction_to_string(&restriction),
+            comment
+        ));
+    }
+    markdown_text.push_str("<!-- ANCHOR_END: federation-restrictions -->\n");
+
+    create_dir_all("./target/docs").unwrap();
+    let mut file = File::create("./target/docs/rate-limiting.md").unwrap();
+
+    file.write_all(markdown_text.as_bytes()).unwrap();
+}
+
+fn restriction_to_string<T: serde::Serialize>(restriction: &T) -> String {
+    // Maybe there is a better way to convert it to snake_case without extra dependencies added
+    // to Cargo.lock
+    serde_json::to_string(restriction)
+        .expect("Unit variants can always serialize")
+        .strip_prefix("\"")
+        .expect("serde_json always adds this prefix")
+        .strip_suffix("\"")
+        .expect("serde_json always adds this suffix")
+        .to_owned()
+}
