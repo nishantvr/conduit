@@ -192,8 +192,12 @@ pub enum Restriction {
 #[cfg(feature = "doc-generators")]
 pub trait DocumentRestrictions: Sized {
     fn variant_doc_comments() -> Vec<(Self, String)>;
+    fn container_doc_comment() -> String;
 }
 
+/// Applies for endpoints on the client-server API, which are used by clients, appservices, and
+/// bots. Appservices can bypass rate-limiting though if `rate_limited` is set to `false` in their
+/// registration file.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(
     feature = "doc-generators",
@@ -201,26 +205,48 @@ pub trait DocumentRestrictions: Sized {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum ClientRestriction {
-    /// Endpoint for registering a new user account. May be called multiples times for a single
+    /// For registering a new user account. May be called multiples times for a single
     /// registration if there are extra steps, e.g. providing a registration token.
     Registration,
-    /// Endpoint used for logging into an existing account.
+    /// For logging into an existing account.
     Login,
+    /// For checking whether a given registration token would allow the user to register an
+    /// account.
     RegistrationTokenValidity,
 
+    /// For sending an event to a room.
+    ///
+    /// Note that this is not used for state events, but for users who are unprivliged in a room,
+    /// the only state event they'll be able to send are ones to update their room profile.
     SendEvent,
 
+    /// For joining a room.
     Join,
+    /// For inviting a user to a room.
     Invite,
+    /// For knocking on a room.
     Knock,
 
+    /// For reporting a user, event, or room.
     SendReport,
+
+    /// For adding an alias to a room.
     CreateAlias,
 
+    /// For downloading a media file.
+    ///
+    /// For rate-limiting based on the size of files downloaded, see the media rate-limiting
+    /// configuration.
     MediaDownload,
+    /// For uploading a media file.
+    ///
+    /// For rate-limiting based on the size of files uploaded, see the media rate-limiting
+    /// configuration.
     MediaCreate,
 }
 
+/// Applies for endpoints on the federation API of this server, hence restricting how
+/// many times other servers can use these endpoints on this server in a given timeframe.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(
     feature = "doc-generators",
@@ -228,13 +254,19 @@ pub enum ClientRestriction {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum FederationRestriction {
+    /// For joining a room.
     Join,
+    /// For knocking on a room.
     Knock,
+    /// For inviting a local user to a room.
     Invite,
 
     // Transactions should be handled by a completely dedicated rate-limiter
-    Transaction,
-
+    /* /// For sending transactions of PDU/EDUs.
+    ///
+    ///
+    Transaction, */
+    /// For downloading media.
     MediaDownload,
 }
 

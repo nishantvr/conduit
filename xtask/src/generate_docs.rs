@@ -10,24 +10,25 @@ use conduit_config::rate_limiting::{
 pub fn run() {
     let mut markdown_text = String::new();
 
-    markdown_text.push_str("<!-- ANCHOR: client-restrictions -->\n");
-    for (restriction, comment) in ClientRestriction::variant_doc_comments() {
-        markdown_text.push_str(&format!(
-            "##### {}\n{}\n",
-            restriction_to_string(&restriction),
-            comment
-        ));
+    macro_rules! push_restrictions {
+        ($restriction_kind:ident) => {
+            markdown_text.push_str(&format!("{}\n", $restriction_kind::container_doc_comment()));
+            for (restriction, comment) in $restriction_kind::variant_doc_comments() {
+                markdown_text.push_str(&format!(
+                    "##### `{}`\n{}\n",
+                    restriction_to_string(&restriction),
+                    comment
+                ));
+            }
+        };
     }
+
+    markdown_text.push_str("<!-- ANCHOR: client-restrictions -->\n");
+    push_restrictions!(ClientRestriction);
     markdown_text.push_str("<!-- ANCHOR_END: client-restrictions -->\n");
 
     markdown_text.push_str("<!-- ANCHOR: federation-restrictions -->\n");
-    for (restriction, comment) in FederationRestriction::variant_doc_comments() {
-        markdown_text.push_str(&format!(
-            "##### `{}`\n{}\n",
-            restriction_to_string(&restriction),
-            comment
-        ));
-    }
+    push_restrictions!(FederationRestriction);
     markdown_text.push_str("<!-- ANCHOR_END: federation-restrictions -->\n");
 
     create_dir_all("./target/docs").unwrap();

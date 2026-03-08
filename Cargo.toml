@@ -21,7 +21,17 @@ rust-version = "1.88.0"
 
 [workspace.dependencies]
 bytesize = "2"
-clap = "4"
+# Removing the `color` feature as it is not used in the admin room commands.
+# `string` feature is added for some reason, not sure.
+# Added `derive` feature to allow derive macros
+clap = { version = "4", default-features = false, features = [
+  "derive",
+  "error-context",
+  "help",
+  "std",
+  "string",
+  "usage",
+] }
 conduit-config.path = "conduit-config"
 conduit-macros.path = "conduit-macros"
 reqwest = { version = "0.12", default-features = false }
