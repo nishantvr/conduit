@@ -61,6 +61,7 @@ fn attrs_to_doc_comment(attrs: Vec<Attribute>) -> String {
 
 /// Produces the following function on said restriction:
 /// - `variant_doc_comments`, returning each variant and it's doc comment.
+/// - `container_doc_comment`, returning each variant and it's doc comment.
 impl ToTokens for Restrictions {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         let Self {

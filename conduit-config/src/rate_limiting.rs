@@ -18,7 +18,8 @@ impl From<WrappedShadowConfig> for Config {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Default)]
+#[derive(Debug, Clone, Deserialize, Default, Copy)]
+#[cfg_attr(feature = "doc-generators", derive(serde::Serialize))]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigPreset {
     /// Default rate-limiting configuration, recommended for small private servers (i.e. single-user
@@ -187,6 +188,18 @@ pub struct Nothing;
 pub enum Restriction {
     Client(ClientRestriction),
     Federation(FederationRestriction),
+}
+
+impl From<ClientRestriction> for Restriction {
+    fn from(value: ClientRestriction) -> Self {
+        Self::Client(value)
+    }
+}
+
+impl From<FederationRestriction> for Restriction {
+    fn from(value: FederationRestriction) -> Self {
+        Self::Federation(value)
+    }
 }
 
 #[cfg(feature = "doc-generators")]
@@ -395,6 +408,33 @@ pub enum Timeframe {
     PerDay(NonZeroU64),
 }
 
+#[cfg(feature = "doc-generators")]
+impl std::fmt::Display for Timeframe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let value;
+
+        let string = match self {
+            Self::PerSecond(v) => {
+                value = v;
+                "second"
+            }
+            Self::PerMinute(v) => {
+                value = v;
+                "minute"
+            }
+            Self::PerHour(v) => {
+                value = v;
+                "hour"
+            }
+            Self::PerDay(v) => {
+                value = v;
+                "day"
+            }
+        };
+        write!(f, "{value} requests per {string}")
+    }
+}
+
 impl Timeframe {
     pub fn nano_gap(&self) -> u64 {
         match self {
@@ -562,7 +602,7 @@ impl Config {
         }
     }
 
-    fn get_preset(preset: ConfigPreset) -> Self {
+    pub fn get_preset(preset: ConfigPreset) -> Self {
         match preset {
             //TODO: finish these
             ConfigPreset::PrivateSmall => Self {
