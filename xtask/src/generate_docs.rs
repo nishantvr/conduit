@@ -32,7 +32,7 @@ pub fn run() {
                     let global = preset_config.global.get(&restriction.into());
                     let target = preset_config.target.get(&restriction.into());
                     markdown_text.push_str(&format!(
-                        "| {} | {} | {} | {} | {} |\n",
+                        "| `{}` | {} | {} requests | {} | {} requests |\n",
                         variant_to_string(&preset),
                         global.timeframe,
                         global.burst_capacity,
