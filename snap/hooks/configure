@@ -1,0 +1,31 @@
+#!/bin/sh
+
+base_url="$(snapctl get base-url)"
+enabled="$(snapctl get enabled)"
+
+if [ -n ${enabled} -a \( "${enabled}" != "true" -a "${enabled}" != "false" \) ]
+then
+    echo "Invalid 'enabled' setting: ${enabled}. Valid values are 'true' or 'false'"
+    exit 1
+fi
+
+if [ -n ${base_url} -a \( -z "${enabled}" -o "${enabled}" = "false" \) ]
+then
+    echo "All required configuration available."
+    echo "Conduit can now be enabled by setting 'snap set conduit enabled=true' and restarting the service \
+with 'snap restart conduit'"
+fi
+
+federation_enabled=$(snapctl get federation)
+if [ -n ${federation_enabled} -a \( "${federation_enabled}" != "true" -a "${federation_enabled}" != "false" \) ]
+then
+    echo "Invalid 'federation' setting: ${federation_enabled}. Valid values are 'true' or 'false'"
+fi
+
+registration_enabled=$(snapctl get registration)
+if [ -n ${registration_enabled} -a \( "${registration_enabled}" != "true" -a "${registration_enabled}" != "false" \) ]
+then
+    echo "Invalid 'registration' setting: ${registration_enabled}. Valid values are 'true' or 'false'"
+fi
+
+exit 0
