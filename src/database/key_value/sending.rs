@@ -4,7 +4,7 @@ use crate::{
     database::KeyValueDatabase,
     service::{
         self,
-        sending::{OutgoingKind, SendingEventType},
+        sending::{OutgoingDestination, SendingEventType},
     },
     services, utils, Error, Result,
 };
@@ -12,7 +12,8 @@ use crate::{
 impl service::sending::Data for KeyValueDatabase {
     fn active_requests<'a>(
         &'a self,
-    ) -> Box<dyn Iterator<Item = Result<(Vec<u8>, OutgoingKind, SendingEventType)>> + 'a> {
+    ) -> Box<dyn Iterator<Item = Result<(Vec<u8>, OutgoingDestination, SendingEventType)>> + 'a>
+    {
         Box::new(
             self.servercurrentevent_data
                 .iter()
@@ -22,7 +23,7 @@ impl service::sending::Data for KeyValueDatabase {
 
     fn active_requests_for<'a>(
         &'a self,
-        outgoing_kind: &OutgoingKind,
+        outgoing_kind: &OutgoingDestination,
     ) -> Box<dyn Iterator<Item = Result<(Vec<u8>, SendingEventType)>> + 'a> {
         let prefix = outgoing_kind.get_prefix();
         Box::new(
@@ -36,7 +37,7 @@ impl service::sending::Data for KeyValueDatabase {
         self.servercurrentevent_data.remove(&key)
     }
 
-    fn delete_all_active_requests_for(&self, outgoing_kind: &OutgoingKind) -> Result<()> {
+    fn delete_all_active_requests_for(&self, outgoing_kind: &OutgoingDestination) -> Result<()> {
         let prefix = outgoing_kind.get_prefix();
         for (key, _) in self.servercurrentevent_data.scan_prefix(prefix) {
             self.servercurrentevent_data.remove(&key)?;
@@ -45,7 +46,7 @@ impl service::sending::Data for KeyValueDatabase {
         Ok(())
     }
 
-    fn delete_all_requests_for(&self, outgoing_kind: &OutgoingKind) -> Result<()> {
+    fn delete_all_requests_for(&self, outgoing_kind: &OutgoingDestination) -> Result<()> {
         let prefix = outgoing_kind.get_prefix();
         for (key, _) in self.servercurrentevent_data.scan_prefix(prefix.clone()) {
             self.servercurrentevent_data.remove(&key).unwrap();
@@ -60,7 +61,7 @@ impl service::sending::Data for KeyValueDatabase {
 
     fn queue_requests(
         &self,
-        requests: &[(&OutgoingKind, SendingEventType)],
+        requests: &[(&OutgoingDestination, SendingEventType)],
     ) -> Result<Vec<Vec<u8>>> {
         let mut batch = Vec::new();
         let mut keys = Vec::new();
@@ -86,7 +87,7 @@ impl service::sending::Data for KeyValueDatabase {
 
     fn queued_requests<'a>(
         &'a self,
-        outgoing_kind: &OutgoingKind,
+        outgoing_kind: &OutgoingDestination,
     ) -> Box<dyn Iterator<Item = Result<(SendingEventType, Vec<u8>)>> + 'a> {
         let prefix = outgoing_kind.get_prefix();
         Box::new(
@@ -129,7 +130,7 @@ impl service::sending::Data for KeyValueDatabase {
 fn parse_servercurrentevent(
     key: &[u8],
     value: Vec<u8>,
-) -> Result<(OutgoingKind, SendingEventType)> {
+) -> Result<(OutgoingDestination, SendingEventType)> {
     // Appservices start with a plus
     Ok::<_, Error>(if key.starts_with(b"+") {
         let mut parts = key[1..].splitn(2, |&b| b == 0xff);
@@ -144,7 +145,7 @@ fn parse_servercurrentevent(
         })?;
 
         (
-            OutgoingKind::Appservice(server),
+            OutgoingDestination::Appservice(server),
             if value.is_empty() {
                 SendingEventType::Pdu(event.to_vec())
             } else {
@@ -171,7 +172,7 @@ fn parse_servercurrentevent(
             .ok_or_else(|| Error::bad_database("Invalid bytes in servercurrentpdus."))?;
 
         (
-            OutgoingKind::Push(user_id, pushkey_string),
+            OutgoingDestination::Push(user_id, pushkey_string),
             if value.is_empty() {
                 SendingEventType::Pdu(event.to_vec())
             } else {
@@ -192,7 +193,7 @@ fn parse_servercurrentevent(
         })?;
 
         (
-            OutgoingKind::Normal(ServerName::parse(server).map_err(|_| {
+            OutgoingDestination::Normal(ServerName::parse(server).map_err(|_| {
                 Error::bad_database("Invalid server string in server_currenttransaction")
             })?),
             if value.is_empty() {
