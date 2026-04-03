@@ -12,6 +12,9 @@ pub mod rocksdb;
 #[cfg(any(feature = "sqlite", feature = "rocksdb"))]
 pub mod watchers;
 
+#[cfg(test)]
+mod tests;
+
 pub trait KeyValueDatabaseEngine: Send + Sync {
     fn open(config: &Config) -> Result<Self>
     where
