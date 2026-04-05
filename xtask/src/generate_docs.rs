@@ -1,21 +1,36 @@
 use std::{
     fs::{File, create_dir_all},
     io::Write,
+    path::{Path, PathBuf},
 };
 
 use conduit_config::rate_limiting::{
-    ClientRestriction, Config, ConfigPreset, DocumentRestrictions, FederationRestriction,
+    ClientRestriction, Config, ConfigPreset, DocumentEnum, FederationRestriction,
 };
 
-const PRESETS: [ConfigPreset; 4] = [
-    ConfigPreset::PrivateSmall,
-    ConfigPreset::PrivateMedium,
-    ConfigPreset::PublicMedium,
-    ConfigPreset::PublicLarge,
-];
+fn docs_root() -> PathBuf {
+    Path::new(&env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        // workspace root
+        .nth(1)
+        .unwrap()
+        // docs root
+        .join("target/docs")
+        .to_path_buf()
+}
 
 pub fn run() {
     let mut markdown_text = String::new();
+
+    markdown_text.push_str("<!-- ANCHOR: presets -->\n");
+    for (preset, comment) in ConfigPreset::variant_doc_comments() {
+        markdown_text.push_str(&format!(
+            "- `{}`: {}\n",
+            variant_to_string(&preset),
+            comment
+        ));
+    }
+    markdown_text.push_str("<!-- ANCHOR_END: presets -->\n");
 
     macro_rules! push_restrictions {
         ($restriction_kind:ident) => {
@@ -27,7 +42,7 @@ pub fn run() {
                     comment
                 ));
 
-                for preset in PRESETS {
+                for (preset, _) in ConfigPreset::variant_doc_comments() {
                     let preset_config = Config::get_preset(preset);
                     let global = preset_config.global.get(&restriction.into());
                     let target = preset_config.target.get(&restriction.into());
@@ -53,7 +68,7 @@ pub fn run() {
     markdown_text.push_str("<!-- ANCHOR_END: federation-restrictions -->\n");
 
     create_dir_all("./target/docs").unwrap();
-    let mut file = File::create("./target/docs/rate-limiting.md").unwrap();
+    let mut file = File::create(docs_root().join("rate-limiting.md")).unwrap();
 
     file.write_all(markdown_text.as_bytes()).unwrap();
 }

@@ -19,15 +19,21 @@ impl From<WrappedShadowConfig> for Config {
 }
 
 #[derive(Debug, Clone, Deserialize, Default, Copy)]
-#[cfg_attr(feature = "doc-generators", derive(serde::Serialize))]
+#[cfg_attr(
+    feature = "doc-generators",
+    derive(conduit_macros::DocumentEnum, serde::Serialize)
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ConfigPreset {
-    /// Default rate-limiting configuration, recommended for small private servers (i.e. single-user
-    /// or for family and/or friends)
+    /// The default preset, designed for small private servers (i.e. single-user or for family and
+    /// friends).
     #[default]
     PrivateSmall,
+    /// Designed for medium-sized private servers (e.g. for an entire school class or year-group).
     PrivateMedium,
+    /// For medium-sized public servers (i.e. you intend 20-100 users to actively use it).
     PublicMedium,
+    /// For larger public server (i.e. you intend 200-1000 users to actively use it).
     PublicLarge,
 }
 
@@ -83,6 +89,7 @@ where
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
+#[cfg_attr(feature = "doc-generators", derive(conduit_macros::DocumentStruct))]
 pub struct ShadowClientMediaConfig {
     pub download: Option<MediaLimitation>,
     pub upload: Option<MediaLimitation>,
@@ -90,6 +97,7 @@ pub struct ShadowClientMediaConfig {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
+#[cfg_attr(feature = "doc-generators", derive(conduit_macros::DocumentStruct))]
 pub struct ShadowFederationMediaConfig {
     pub download: Option<MediaLimitation>,
 }
@@ -203,8 +211,14 @@ impl From<FederationRestriction> for Restriction {
 }
 
 #[cfg(feature = "doc-generators")]
-pub trait DocumentRestrictions: Sized {
+pub trait DocumentEnum: Sized {
     fn variant_doc_comments() -> Vec<(Self, String)>;
+    fn container_doc_comment() -> String;
+}
+
+#[cfg(feature = "doc-generators")]
+pub trait DocumentStruct: Sized {
+    fn field_doc_comments() -> Vec<(String, String)>;
     fn container_doc_comment() -> String;
 }
 
@@ -214,7 +228,7 @@ pub trait DocumentRestrictions: Sized {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(
     feature = "doc-generators",
-    derive(conduit_macros::DocumentRestrictions, serde::Serialize)
+    derive(conduit_macros::DocumentEnum, serde::Serialize)
 )]
 #[serde(rename_all = "snake_case")]
 pub enum ClientRestriction {
@@ -263,7 +277,7 @@ pub enum ClientRestriction {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(
     feature = "doc-generators",
-    derive(conduit_macros::DocumentRestrictions, serde::Serialize)
+    derive(conduit_macros::DocumentEnum, serde::Serialize)
 )]
 #[serde(rename_all = "snake_case")]
 pub enum FederationRestriction {

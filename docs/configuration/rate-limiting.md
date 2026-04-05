@@ -13,11 +13,8 @@ resource intensive endpoints, to protect against things like:
 
 By default, Conduit uses the rate-limiting preset `private_small`, but there are more available if
 this isn't the type of server you're planning on running:
-- `private_small`: The default preset, designed for small private servers (i.e. single-user or for
-  family and friends).
-- `private_medium`: Designed for medium-sized private servers (e.g. for an entire school class or year-group)
-- `public_medium`: For medium-sized public servers (i.e. you intend 20-100 users to actively use it).
-- `public_large`: For larger public server (i.e. you intend 200-1000 users to actively use it).
+
+{{#include ../../target/docs/rate-limiting.md:presets}}
 
 Here is an example configuration using the `private_medium` preset:
 ```toml
