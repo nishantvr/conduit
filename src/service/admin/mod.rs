@@ -490,6 +490,7 @@ impl Service {
         }
     }
 
+    /// Called when a message that pings the @conduit user is sent in the Admin room.
     pub fn process_message(&self, room_message: String) {
         self.sender
             .send(AdminRoomEvent::ProcessMessage(room_message))
@@ -502,7 +503,7 @@ impl Service {
             .unwrap();
     }
 
-    // Parse and process a message from the admin room
+    /// Parse and process a message from the admin room that pinged the @conduit user.
     async fn process_admin_message(&self, room_message: String) -> MessageType {
         let mut lines = room_message.lines().filter(|l| !l.trim().is_empty());
         let command_line = lines.next().expect("each string has at least one line");
@@ -539,10 +540,22 @@ impl Service {
     // Parse chat messages from the admin room into an AdminCommand object
     fn parse_admin_command(&self, command_line: &str) -> std::result::Result<AdminCommand, String> {
         // Note: argv[0] is `@conduit:servername:`, which is treated as the main command
-        let mut argv = match shell_words::split(command_line) {
+        let mut argv: Vec<String> = match shell_words::split(command_line) {
             Ok(args) => args,
             Err(e) => return Err(format!("Failed to parse admin command: {e}")),
         };
+
+        let server_user: &UserId = services().globals.server_user();
+
+        // make sure argv[0] is **always** `@conduit:servername:` past this point,
+        // so if we have to print the usage prompt, it won't simply inject argv[0]
+        // into the example usage line.
+        //
+        // All matrix clients format User mentions differently, so we want to normalize
+        // the example usage to just display what we ideally expect.
+        let main_cmd: &mut String = argv.get_mut(0).unwrap();
+        main_cmd.clear();
+        main_cmd.push_str(server_user.as_ref());
 
         // Replace `help command` with `command --help`
         // Clap has a help subcommand, but it omits the long help description.
