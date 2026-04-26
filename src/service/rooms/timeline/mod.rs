@@ -493,16 +493,15 @@ impl Service {
                         .search
                         .index_pdu(shortroomid, &pdu_id, &body)?;
 
-                    let server_user = services().globals.server_user();
+                    let server_user: &UserId = services().globals.server_user();
 
-                    let to_conduit = body.starts_with(&format!("{server_user}: "))
-                        || body.starts_with(&format!("{server_user} "))
-                        || body == format!("{server_user}:")
-                        || body == server_user.as_str();
+                    let to_conduit: bool = body.starts_with(&format!("{server_user}"))
+                        // Element X client simply loves to do things its own way! Let's handle it.
+                        || body.starts_with(&format!("[{server_user}](https://matrix.to/#/{server_user})"));
 
                     // This will evaluate to false if the emergency password is set up so that
                     // the administrator can execute commands as conduit
-                    let from_conduit = pdu.sender == *server_user
+                    let from_conduit: bool = pdu.sender == *server_user
                         && services().globals.emergency_password().is_none();
 
                     if let Some(admin_room) = services().admin.get_admin_room()? {
