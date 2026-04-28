@@ -10,23 +10,16 @@ use ruma::{
         federation::{self, space::SpaceHierarchyParentSummary},
     },
     events::{
-        room::{
-            avatar::RoomAvatarEventContent,
-            canonical_alias::RoomCanonicalAliasEventContent,
-            create::RoomCreateEventContent,
-            encryption::RoomEncryptionEventContent,
-            join_rules::{JoinRule, RoomJoinRulesEventContent},
-            topic::RoomTopicEventContent,
-        },
+        room::join_rules::{JoinRule, RoomJoinRulesEventContent},
         space::child::{HierarchySpaceChildEvent, SpaceChildEventContent},
         StateEventType,
     },
-    room::{JoinRuleSummary, RestrictedSummary, RoomSummary},
+    room::{JoinRuleSummary, RestrictedSummary},
     serde::Raw,
     OwnedRoomId, OwnedServerName, RoomId, ServerName, UInt, UserId,
 };
 use tokio::sync::Mutex;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info};
 
 use crate::{services, Error, Result};
 
@@ -341,7 +334,7 @@ impl Service {
     ) -> Result<SpaceHierarchyParentSummary, Error> {
         let room_id: &RoomId = current_room;
 
-        let join_rule = services()
+        let join_rule: JoinRule = services()
             .rooms
             .state_accessor
             .room_state_get(room_id, &StateEventType::RoomJoinRules, "")?
@@ -365,84 +358,13 @@ impl Service {
             ));
         }
 
-        let join_rule = join_rule.into();
+        let join_rule: JoinRuleSummary = join_rule.into();
 
         Ok(SpaceHierarchyParentSummary {
-            summary: RoomSummary {
-                canonical_alias: services()
-                    .rooms
-                    .state_accessor
-                    .room_state_get(room_id, &StateEventType::RoomCanonicalAlias, "")?
-                    .map_or(Ok(None), |s| {
-                        serde_json::from_str(s.content.get())
-                            .map(|c: RoomCanonicalAliasEventContent| c.alias)
-                            .map_err(|_| {
-                                Error::bad_database("Invalid canonical alias event in database.")
-                            })
-                    })?,
-                name: services().rooms.state_accessor.get_name(room_id)?,
-                num_joined_members: services()
-                    .rooms
-                    .state_cache
-                    .room_joined_count(room_id)?
-                    .unwrap_or_else(|| {
-                        warn!("Room {} has no member count", room_id);
-                        0
-                    })
-                    .try_into()
-                    .expect("user count should not be that big"),
-                room_id: room_id.to_owned(),
-                topic: services()
-                    .rooms
-                    .state_accessor
-                    .room_state_get(room_id, &StateEventType::RoomTopic, "")?
-                    .map_or(Ok(None), |s| {
-                        serde_json::from_str(s.content.get())
-                            .map(|c: RoomTopicEventContent| Some(c.topic))
-                            .map_err(|_| {
-                                error!("Invalid room topic event in database for room {}", room_id);
-                                Error::bad_database("Invalid room topic event in database.")
-                            })
-                    })?,
-                world_readable: services().rooms.state_accessor.world_readable(room_id)?,
-                guest_can_join: services().rooms.state_accessor.guest_can_join(room_id)?,
-                avatar_url: services()
-                    .rooms
-                    .state_accessor
-                    .room_state_get(room_id, &StateEventType::RoomAvatar, "")?
-                    .map(|s| {
-                        serde_json::from_str(s.content.get())
-                            .map(|c: RoomAvatarEventContent| c.url)
-                            .map_err(|_| {
-                                Error::bad_database("Invalid room avatar event in database.")
-                            })
-                    })
-                    .transpose()?
-                    // url is now an Option<String> so we must flatten
-                    .flatten(),
-                join_rule,
-                room_type: services()
-                    .rooms
-                    .state_accessor
-                    .room_state_get(room_id, &StateEventType::RoomCreate, "")?
-                    .map(|s| {
-                        serde_json::from_str::<RoomCreateEventContent>(s.content.get()).map_err(
-                            |e| {
-                                error!("Invalid room create event in database: {}", e);
-                                Error::BadDatabase("Invalid room create event in database.")
-                            },
-                        )
-                    })
-                    .transpose()?
-                    .and_then(|e| e.room_type),
-                encryption: services()
-                    .rooms
-                    .state_accessor
-                    .room_state_get(room_id, &StateEventType::RoomEncryption, "")?
-                    .and_then(|pdu| serde_json::from_str(pdu.content.get()).ok())
-                    .map(|content: RoomEncryptionEventContent| content.algorithm),
-                room_version: services().rooms.state.get_room_version(room_id).ok(),
-            },
+            summary: services()
+                .rooms
+                .state_accessor
+                .room_summary(room_id, join_rule)?,
             children_state,
         })
     }
@@ -742,6 +664,7 @@ fn get_parent_children_via(
 
 #[cfg(test)]
 mod tests {
+    use ruma::room::RoomSummary;
     use ruma::{owned_room_id, owned_server_name};
 
     use super::*;
