@@ -7,9 +7,12 @@ use crate::{
     services, Error, Result, Ruma,
 };
 use ruma::{
-    api::client::{
-        error::ErrorKind,
-        room::{self, aliases, create_room, get_room_event, get_summary, upgrade_room},
+    api::{
+        client::{
+            error::ErrorKind,
+            room::{self, aliases, create_room, get_room_event, get_summary, upgrade_room},
+        },
+        federation,
     },
     events::{
         room::{
@@ -29,8 +32,8 @@ use ruma::{
     int,
     room::JoinRuleSummary,
     serde::JsonObject,
-    CanonicalJsonObject, CanonicalJsonValue, Int, OwnedRoomAliasId, OwnedRoomId, OwnedUserId,
-    RoomAliasId, RoomVersionId,
+    CanonicalJsonObject, CanonicalJsonValue, Int, OwnedRoomAliasId, OwnedRoomId, OwnedServerName,
+    OwnedUserId, RoomAliasId, RoomVersionId,
 };
 use serde::Deserialize;
 use serde_json::{json, value::to_raw_value};
@@ -41,6 +44,12 @@ use std::{
     sync::Arc,
 };
 use tracing::{debug, error, info, warn};
+
+/// Max number of federation servers to hit per room.
+///
+/// This limit is not defined in the spec, but is defined in Synapse source.
+/// Useful for blocking DoS attacks from malicious homeservers.
+const MAX_SERVERS_PER_SPACE: usize = 3;
 
 /// # `POST /_matrix/client/r0/createRoom`
 ///
@@ -929,19 +938,29 @@ pub async fn upgrade_room_route(
 /// - The room has a `world_readable` history visibility.
 /// - The room has a join rule of `public`, `knock` or `knock_restricted`.
 ///
+/// If the Room exists on another homeserver, a federation request is made.
+///
 pub async fn get_room_summary_route(
     body: Ruma<get_summary::v1::Request>,
 ) -> Result<get_summary::v1::Response> {
     // lets get the RoomId. simply unwrap it if a RoomId was already given.
     // if a RoomAliasId was given, then we need to resolve it to a RoomId.
+    let mut room_servers: Vec<OwnedServerName>;
     let room_id: OwnedRoomId = match body.room_id_or_alias.is_room_id() {
-        true => body.room_id_or_alias.clone().try_into().unwrap(),
+        true => {
+            // TODO: do not assume the room is local to our homeserver
+            // (but how do we find a federation server to query with just a RoomId?)
+            room_servers = vec![services().globals.server_name().to_owned()];
+
+            body.room_id_or_alias.clone().try_into().unwrap()
+        }
         false => {
             // if we received a room alias, then we need to resolve it to its RoomId.
             let alias: OwnedRoomAliasId = body.room_id_or_alias.clone().try_into().unwrap();
 
-            if let Some(resolved_id) = services().rooms.alias.resolve_local_alias(alias.as_ref())? {
-                resolved_id
+            if let Ok(resolved_id) = services().rooms.alias.get_alias_helper(alias).await {
+                room_servers = resolved_id.servers;
+                resolved_id.room_id
             } else {
                 // alias did not resolve; the room was not found
                 return Err(Error::BadRequest(
@@ -951,6 +970,39 @@ pub async fn get_room_summary_route(
             }
         }
     };
+    // make a federation request if the room is not local to our homeserver
+    if services().rooms.metadata.exists(room_id.as_ref())? {
+        // limit the number of possible homeservers to hit, as this list
+        // can be given to us by another federation server
+        room_servers.truncate(MAX_SERVERS_PER_SPACE);
+
+        // we might have many servers to try from; stop once we get served a room summary
+        for remote_server in room_servers.iter() {
+            if let Ok(response) = services()
+                .sending
+                .send_federation_request(
+                    remote_server,
+                    federation::space::get_hierarchy::v1::Request {
+                        room_id: room_id.clone(),
+                        suggested_only: false, // default
+                    },
+                )
+                .await
+            {
+                return Ok(get_summary::v1::Response {
+                    summary: response.room.summary,
+                    // if we had to make a federation request, no one in this homeserver
+                    // has a membership in this room. therefore, it will always be `None` here
+                    membership: None,
+                });
+            }
+        }
+        // no servers were able to serve a room summary :<
+        return Err(Error::BadRequest(
+            ErrorKind::NotFound,
+            "Room not found or is not accessible.",
+        ));
+    }
     // if it's an unauthenticated request..
     if body.sender_user.is_none() {
         // check room configuration to determine unauthenticated access
@@ -979,6 +1031,7 @@ pub async fn get_room_summary_route(
 
     let join_rule_summary: JoinRuleSummary = join_rule.clone().into();
 
+    // access control
     if let Some(sender_user) = body.sender_user.as_ref() {
         let identifier: Identifier = Identifier::UserId(sender_user);
 
