@@ -1,10 +1,15 @@
 use crate::{
-    api::client_server::invite_helper, service::pdu::PduBuilder, services, Error, Result, Ruma,
+    api::client_server::invite_helper,
+    service::{
+        pdu::PduBuilder,
+        rooms::spaces::{is_accessible_child, Identifier},
+    },
+    services, Error, Result, Ruma,
 };
 use ruma::{
     api::client::{
         error::ErrorKind,
-        room::{self, aliases, create_room, get_room_event, upgrade_room},
+        room::{self, aliases, create_room, get_room_event, get_summary, upgrade_room},
     },
     events::{
         room::{
@@ -22,9 +27,10 @@ use ruma::{
         StateEventType, TimelineEventType,
     },
     int,
+    room::JoinRuleSummary,
     serde::JsonObject,
-    CanonicalJsonObject, CanonicalJsonValue, Int, OwnedRoomAliasId, OwnedUserId, RoomAliasId,
-    RoomVersionId,
+    CanonicalJsonObject, CanonicalJsonValue, Int, OwnedRoomAliasId, OwnedRoomId, OwnedUserId,
+    RoomAliasId, RoomVersionId,
 };
 use serde::Deserialize;
 use serde_json::{json, value::to_raw_value};
@@ -34,7 +40,7 @@ use std::{
     str::FromStr,
     sync::Arc,
 };
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 /// # `POST /_matrix/client/r0/createRoom`
 ///
@@ -912,4 +918,108 @@ pub async fn upgrade_room_route(
 
     // Return the replacement room id
     Ok(upgrade_room::v3::Response { replacement_room })
+}
+
+/// # `GET /_matrix/client/v1/room_summary/{roomIdOrAlias}`
+///
+/// Retrieves a summary for a room.
+///
+/// Per specification, may allow unauthenticated access IF:
+///
+/// - The room has a `world_readable` history visibility.
+/// - The room has a join rule of `public`, `knock` or `knock_restricted`.
+///
+pub async fn get_room_summary_route(
+    body: Ruma<get_summary::v1::Request>,
+) -> Result<get_summary::v1::Response> {
+    // lets get the RoomId. simply unwrap it if a RoomId was already given.
+    // if a RoomAliasId was given, then we need to resolve it to a RoomId.
+    let room_id: OwnedRoomId = match body.room_id_or_alias.is_room_id() {
+        true => body.room_id_or_alias.clone().try_into().unwrap(),
+        false => {
+            // if we received a room alias, then we need to resolve it to its RoomId.
+            let alias: OwnedRoomAliasId = body.room_id_or_alias.clone().try_into().unwrap();
+
+            if let Some(resolved_id) = services().rooms.alias.resolve_local_alias(alias.as_ref())? {
+                resolved_id
+            } else {
+                // alias did not resolve; the room was not found
+                return Err(Error::BadRequest(
+                    ErrorKind::NotFound,
+                    "Room not found or is not accessible.",
+                ));
+            }
+        }
+    };
+    // if it's an unauthenticated request..
+    if body.sender_user.is_none() {
+        // check room configuration to determine unauthenticated access
+        if !services().rooms.state_accessor.world_readable(&room_id)? {
+            return Err(Error::BadRequest(
+                ErrorKind::NotFound,
+                "Room not found or is not accessible.",
+            ));
+        }
+    }
+    // for the following checks, we need the room's join rule.
+    let join_rule: JoinRule = services()
+        .rooms
+        .state_accessor
+        .room_state_get(room_id.as_ref(), &StateEventType::RoomJoinRules, "")?
+        .map(|s| {
+            serde_json::from_str(s.content.get())
+                .map(|c: RoomJoinRulesEventContent| c.join_rule)
+                .map_err(|e| {
+                    error!("Invalid room join rule event in database: {}", e);
+                    Error::BadDatabase("Invalid room join rule event in database.")
+                })
+        })
+        .transpose()?
+        .unwrap_or(JoinRule::Invite);
+
+    let join_rule_summary: JoinRuleSummary = join_rule.clone().into();
+
+    if let Some(sender_user) = body.sender_user.as_ref() {
+        let identifier: Identifier = Identifier::UserId(sender_user);
+
+        if !is_accessible_child(&room_id, &join_rule_summary, &identifier) {
+            debug!("User is not allowed to see room {room_id}");
+            // dont tell them tho... shhh
+            return Err(Error::BadRequest(
+                ErrorKind::NotFound,
+                "Room not found or is not accessible.",
+            ));
+        }
+    } else {
+        // check if we should allow an unauthenticated request
+        match &join_rule {
+            JoinRule::Public | JoinRule::Knock | JoinRule::KnockRestricted(_) => {}
+            _ => {
+                return Err(Error::BadRequest(
+                    ErrorKind::NotFound,
+                    "Room not found or is not accessible.",
+                ));
+            }
+        }
+    }
+    // okay; if we made it this far then we have access to the room summary
+    Ok(get_summary::v1::Response {
+        summary: services()
+            .rooms
+            .state_accessor
+            .room_summary(room_id.as_ref(), join_rule_summary)?,
+        membership: match body.sender_user {
+            None => None,
+            Some(user) => {
+                match services()
+                    .rooms
+                    .state_accessor
+                    .get_member(room_id.as_ref(), user.as_ref())?
+                {
+                    None => None,
+                    Some(member_context) => Some(member_context.membership),
+                }
+            }
+        },
+    })
 }

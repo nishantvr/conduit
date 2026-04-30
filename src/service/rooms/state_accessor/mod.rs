@@ -501,7 +501,6 @@ impl Service {
     }
 
     /// Returns a [``RoomSummary``] structure for the given [``RoomId``].
-    ///
     pub fn room_summary(
         &self,
         room_id: &RoomId,

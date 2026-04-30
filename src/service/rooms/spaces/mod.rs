@@ -553,7 +553,7 @@ async fn get_stripped_space_child_events(
 }
 
 /// With the given identifier, checks if a room is accessible
-fn is_accessible_child(
+pub fn is_accessible_child(
     current_room: &OwnedRoomId,
     join_rule: &JoinRuleSummary,
     identifier: &Identifier<'_>,
