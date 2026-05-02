@@ -940,6 +940,11 @@ pub async fn upgrade_room_route(
 ///
 /// If the Room exists on another homeserver, a federation request is made.
 ///
+/// If only a RoomId is given, and no `via` query parameter is passed in the URL,
+/// the Room server is assumed to be ours. If it is not local, or no local copy
+/// of the remote room exists in our homeserver, the `via` query parameter must
+/// be given to us with a list of 1 or more federation servers to hit.
+///
 pub async fn get_room_summary_route(
     body: Ruma<get_summary::v1::Request>,
 ) -> Result<get_summary::v1::Response> {
@@ -948,10 +953,14 @@ pub async fn get_room_summary_route(
     let mut room_servers: Vec<OwnedServerName>;
     let room_id: OwnedRoomId = match body.room_id_or_alias.is_room_id() {
         true => {
-            // TODO: do not assume the room is local to our homeserver
-            // (but how do we find a federation server to query with just a RoomId?)
-            room_servers = vec![services().globals.server_name().to_owned()];
-
+            if body.via.is_empty() {
+                // if no `via` server names were provided in the request, assume its ours
+                // (How would we find a federation server to query with just a RoomId?)
+                debug!("RoomId with no `via` query params received; assuming its local.");
+                room_servers = vec![services().globals.server_name().to_owned()];
+            } else {
+                room_servers = body.via.clone()
+            }
             body.room_id_or_alias.clone().try_into().unwrap()
         }
         false => {
